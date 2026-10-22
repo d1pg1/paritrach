@@ -31,22 +31,27 @@ export async function notifyMinCoefBet(
   }
 }
 
-export async function getUsersWithMissingBets(
-  roundId: string
-): Promise<{ username: string; telegramUsername: string }[]> {
-  const eligibleMatchCount = await db.match.count({ where: { roundId, isEligible: true } })
-  if (eligibleMatchCount === 0) return []
-
+// Current season contestants who have a Telegram username to tag.
+async function getTaggableContestants() {
   // Current season contestants live under Settings.currentSeasonId once "Start Season"
   // has been used; seasonId: null is only still current for installs that haven't run
   // that flow yet.
   const settings = await db.settings.findUnique({ where: { id: "singleton" } })
   const currentSeasonId = settings?.currentSeasonId ?? null
 
-  const contestants = await db.seasonContestant.findMany({
+  return db.seasonContestant.findMany({
     where: { seasonId: currentSeasonId, user: { telegramUsername: { not: null } } },
     include: { user: { select: { username: true, telegramUsername: true } } },
   })
+}
+
+export async function getUsersWithMissingBets(
+  roundId: string
+): Promise<{ username: string; telegramUsername: string }[]> {
+  const eligibleMatchCount = await db.match.count({ where: { roundId, isEligible: true } })
+  if (eligibleMatchCount === 0) return []
+
+  const contestants = await getTaggableContestants()
   if (contestants.length === 0) return []
 
   const betCounts = await db.bet.groupBy({
@@ -78,7 +83,11 @@ export async function notifyRoundOpened(roundId: string): Promise<void> {
   if (!round) return
 
   try {
-    await sendGroupMessage(`🟡 Round <b>${escapeHtml(round.name)}</b> is open for betting!`)
+    const contestants = await getTaggableContestants()
+    const mentions = contestants.map((c) => `@${escapeHtml(c.user.telegramUsername!)}`).join(" ")
+    await sendGroupMessage(
+      `🟡 Round <b>${escapeHtml(round.name)}</b> is open for betting!${mentions ? `\n\n${mentions}` : ""}`
+    )
   } catch (err) {
     console.error("[telegram] failed to send round-opened announcement", err)
   }
