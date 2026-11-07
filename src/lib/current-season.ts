@@ -37,3 +37,10 @@ export async function resolveCurrentSeason(rawSeasonId: string | undefined): Pro
     currentSeasonName: currentSeason?.name ?? settings?.currentSeasonName ?? null,
   }
 }
+
+// Id of the season new rounds/Cup data belong to: Settings.currentSeasonId, or the
+// legacy seasonId:null bucket for installs that haven't run "Start Season" yet.
+export async function getCurrentSeasonId(): Promise<string | null> {
+  const settings = await db.settings.findUnique({ where: { id: "singleton" }, select: { currentSeasonId: true } })
+  return settings?.currentSeasonId ?? null
+}

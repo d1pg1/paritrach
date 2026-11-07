@@ -9,6 +9,7 @@ import { UserAvatar } from "@/components/UserAvatar"
 import { settleRound } from "@/lib/settle-round"
 import { resolveCurrentSeason } from "@/lib/current-season"
 import { computeH2HStandings } from "@/lib/h2h-scoring"
+import { compareStats, computeStats } from "@/lib/cup"
 
 export default async function ScoreboardPage({
   searchParams,
@@ -25,17 +26,12 @@ export default async function ScoreboardPage({
   const season = seasonId ? await db.season.findUnique({ where: { id: seasonId }, select: { format: true } }) : null
   const isH2H = season?.format === "H2H"
 
-  const [users, winningBets, allBets, contestants] = await Promise.all([
+  // League only: Cup rounds never count toward the League (FR-1.4).
+  const [users, allBets, contestants] = await Promise.all([
     db.user.findMany({ select: { id: true, username: true, nickname: true, logoUrl: true } }),
-    isH2H
-      ? Promise.resolve([])
-      : db.bet.findMany({
-          where: { isWinner: true, round: { seasonId: seasonId ?? null } },
-          select: { userId: true, roundId: true, coefficient: true },
-        }),
     db.bet.findMany({
-      where: { round: { seasonId: seasonId ?? null } },
-      select: { userId: true, roundId: true },
+      where: { round: { seasonId: seasonId ?? null, competition: "LEAGUE" } },
+      select: { userId: true, roundId: true, coefficient: true, isWinner: true },
     }),
     db.seasonContestant.findMany({
       where: { seasonId: seasonId ?? null },
@@ -55,40 +51,29 @@ export default async function ScoreboardPage({
     roundsMap.set(bet.userId, rounds)
   }
 
-  let statsMap: Map<string, { points: number; coefSum: number }>
-  if (isH2H && seasonId) {
-    statsMap = await computeH2HStandings(seasonId)
-  } else {
-    // Group winning bets: userId → roundId → coefficients[]
-    const winsByRound = new Map<string, Map<string, number[]>>()
-    for (const bet of winningBets) {
-      const byRound = winsByRound.get(bet.userId) ?? new Map<string, number[]>()
-      const coefs = byRound.get(bet.roundId) ?? []
-      coefs.push(bet.coefficient)
-      byRound.set(bet.roundId, coefs)
-      winsByRound.set(bet.userId, byRound)
-    }
-
-    // points = total won bets; coefSum = sum of per-round products
-    statsMap = new Map<string, { points: number; coefSum: number }>()
-    for (const [userId, byRound] of winsByRound) {
-      let points = 0
-      let coefSum = 0
-      for (const coefs of byRound.values()) {
-        points += coefs.length
-        coefSum += coefs.reduce((acc, c) => acc * c, 1)
-      }
-      statsMap.set(userId, { points, coefSum })
-    }
-  }
+  // H2H standings only use rounds with a sequenceNumber, which Cup rounds never get.
+  const statsMap: Map<string, { points: number; coefScore: number }> =
+    isH2H && seasonId
+      ? new Map(
+          [...(await computeH2HStandings(seasonId))].map(([id, v]) => [id, { points: v.points, coefScore: v.coefSum }])
+        )
+      : computeStats(allBets)
 
   const rows = filteredUsers
     .map((u) => {
-      const stats = statsMap.get(u.id) ?? { points: 0, coefSum: 0 }
+      const stats = statsMap.get(u.id) ?? { points: 0, coefScore: 0 }
       const rounds = roundsMap.get(u.id)?.size ?? 0
-      return { id: u.id, displayName: u.nickname ?? u.username, logoUrl: u.logoUrl, rounds, ...stats }
+      return {
+        id: u.id,
+        userId: u.id,
+        username: u.username,
+        displayName: u.nickname ?? u.username,
+        logoUrl: u.logoUrl,
+        rounds,
+        ...stats,
+      }
     })
-    .sort((a, b) => b.points !== a.points ? b.points - a.points : b.coefSum - a.coefSum)
+    .sort(compareStats)
 
   after(async () => {
     const cutoff = new Date(Date.now() - 100 * 60 * 1000)
@@ -106,6 +91,16 @@ export default async function ScoreboardPage({
         <Suspense fallback={<div className="h-10 mb-6" />}>
           <SeasonSelector seasons={seasons} currentSeasonId={selectorSeasonId} currentSeasonName={currentSeasonName} />
         </Suspense>
+      )}
+      {selectorSeasonId && rows.length > 0 && (
+        <div className="mb-6 flex items-center gap-3 rounded-xl border border-accent-3 bg-accent-tint/30 px-5 py-4">
+          <span className="text-2xl">🏆</span>
+          <UserAvatar logoUrl={rows[0].logoUrl} displayName={rows[0].displayName} size={36} />
+          <div>
+            <p className="text-xs uppercase tracking-wide text-accent-2">{t("champion")}</p>
+            <p className="font-bold text-fg">{rows[0].displayName}</p>
+          </div>
+        </div>
       )}
       {rows.length === 0 ? (
         <p className="text-muted">{t("empty")}</p>
@@ -138,7 +133,7 @@ export default async function ScoreboardPage({
                   </td>
                   <td className="py-3 pr-4 text-right text-muted">{row.rounds}</td>
                   <td className="py-3 pr-4 text-right font-bold">{row.points}</td>
-                  <td className="py-3 text-right text-muted">{row.coefSum.toFixed(2)}</td>
+                  <td className="py-3 text-right text-muted">{row.coefScore.toFixed(2)}</td>
                 </tr>
               ))}
             </tbody>

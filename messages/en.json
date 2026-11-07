@@ -5,7 +5,8 @@
     "admin": "Admin",
     "signOut": "Sign out",
     "lightTheme": "Light theme",
-    "darkTheme": "Dark theme"
+    "darkTheme": "Dark theme",
+    "cup": "Cup"
   },
   "login": {
     "subtitle": "World Cup 2026 — friendly betting",
@@ -75,7 +76,8 @@
     "player": "Player",
     "rounds": "Rounds",
     "points": "Points",
-    "coefSum": "Coef sum"
+    "coefSum": "Coef sum",
+    "champion": "League champion"
   },
   "admin": {
     "title": "Rounds",
@@ -127,7 +129,11 @@
     "contestantsTitle": "Season Contestants",
     "contestantsSubtitle": "Toggle who is an active contestant in the current season.",
     "contestantActive": "Active",
-    "contestantInactive": "Inactive"
+    "contestantInactive": "Inactive",
+    "cup": "Cup",
+    "competitionLabel": "Competition",
+    "cupStageLabel": "Cup stage",
+    "createRoundError": "Could not create round"
   },
   "seasons": {
     "current": "Current Season"
@@ -313,5 +319,49 @@
     "noNickname": "no nickname",
     "telegramLabel": "Telegram",
     "noTelegram": "no telegram"
+  },
+  "competition": {
+    "LEAGUE": "League",
+    "CUP": "Cup"
+  },
+  "cupStage": {
+    "QUALIFICATION": "Qualification",
+    "ROUND_OF_16": "Round of 16",
+    "QUARTER_FINAL": "Quarter-final",
+    "SEMI_FINAL": "Semi-final",
+    "FINAL": "Final"
+  },
+  "cup": {
+    "title": "Cup",
+    "adminTitle": "Cup management",
+    "qualification": "Qualification",
+    "knockout": "Knockout",
+    "rank": "#",
+    "player": "Player",
+    "points": "Points",
+    "coefScore": "Coef score",
+    "statusHeader": "Status",
+    "status": {
+      "ACTIVE": "Active",
+      "OUT": "Out",
+      "WINNER": "Cup winner"
+    },
+    "cutNote": "Top {count} qualify for the knockout stage.",
+    "noContestants": "No contestants this season.",
+    "drawPending": "Draw pending — the bracket appears once qualification is complete and the draw is made.",
+    "tbd": "TBD",
+    "winner": "Cup winner",
+    "overridden": "Overridden by admin",
+    "overrideLabel": "Tie winner",
+    "overrideAuto": "Auto",
+    "runDraw": "Run draw",
+    "redoDraw": "Redo draw",
+    "redoConfirm": "Delete the current draw and all tie overrides?",
+    "drawDone": "Draw already done.",
+    "drawNoQualRounds": "Create Cup qualification rounds first.",
+    "drawQualIncomplete": "All qualification rounds must be settled first.",
+    "drawTooFew": "A Cup needs at least 2 contestants.",
+    "yourOpponent": "Your opponent:",
+    "youAreOut": "You are out of the Cup. You can still bet, but your results don't affect the Cup."
   }
 }

@@ -35,6 +35,8 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
   }
 
   await db.bet.deleteMany({ where: { userId: id } })
+  await db.cupTieOverride.deleteMany({ where: { winnerId: id } })
+  await db.cupBracketSlot.deleteMany({ where: { userId: id } })
   await db.user.delete({ where: { id } })
 
   return new NextResponse(null, { status: 204 })

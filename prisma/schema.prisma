@@ -20,6 +20,8 @@ model User {
   bets              Bet[]
   seasonContestants SeasonContestant?
   avatar            UserAvatar?
+  cupSlots          CupBracketSlot[]
+  cupOverrideWins   CupTieOverride[]
 }
 
 // Avatar image bytes live in their own table so that loading a User never pulls them;
@@ -36,9 +38,11 @@ model Season {
   id          String             @id @default(cuid())
   name        String
   archivedAt  DateTime           @default(now())
-  format      SeasonFormat       @default(SOLO)
-  rounds      Round[]
-  contestants SeasonContestant[]
+  format       SeasonFormat       @default(SOLO)
+  rounds       Round[]
+  contestants  SeasonContestant[]
+  cupSlots     CupBracketSlot[]
+  cupOverrides CupTieOverride[]
 }
 
 model Settings {
@@ -66,9 +70,42 @@ model Round {
   seasonId                  String?
   sequenceNumber            Int?
   telegramReminderMessageId String?
+  competition               Competition @default(LEAGUE)
+  cupStage                  CupStage?
   bets                      Bet[]
   matches                   Match[]
   season                    Season?     @relation(fields: [seasonId], references: [id])
+}
+
+// Stored result of the Cup draw. Positions p and p^1 form a first-stage tie:
+// (0,1) = tie 0, (2,3) = tie 1, ...
+model CupBracketSlot {
+  id        String   @id @default(cuid())
+  seasonId  String?
+  position  Int
+  userId    String
+  seed      Int
+  createdAt DateTime @default(now())
+  season    Season?  @relation(fields: [seasonId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@unique([position], map: "cbs_current_pos_uniq", where: raw("(\"seasonId\" IS NULL)"))
+  @@unique([seasonId, position], map: "cbs_season_pos_uniq", where: raw("(\"seasonId\" IS NOT NULL)"))
+}
+
+// Admin override of a Cup tie winner. A tie is identified by stage + slot.
+model CupTieOverride {
+  id        String   @id @default(cuid())
+  seasonId  String?
+  stage     CupStage
+  slot      Int
+  winnerId  String
+  createdAt DateTime @default(now())
+  season    Season?  @relation(fields: [seasonId], references: [id])
+  winner    User     @relation(fields: [winnerId], references: [id])
+
+  @@unique([stage, slot], map: "cto_current_uniq", where: raw("(\"seasonId\" IS NULL)"))
+  @@unique([seasonId, stage, slot], map: "cto_season_uniq", where: raw("(\"seasonId\" IS NOT NULL)"))
 }
 
 model Team {
@@ -157,6 +194,19 @@ enum RoundStatus {
   BETTING
   CLOSED
   RESULTS
+}
+
+enum Competition {
+  LEAGUE
+  CUP
+}
+
+enum CupStage {
+  QUALIFICATION
+  ROUND_OF_16
+  QUARTER_FINAL
+  SEMI_FINAL
+  FINAL
 }
 
 enum MatchStatus {

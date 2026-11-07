@@ -5,7 +5,8 @@
     "admin": "Адмін",
     "signOut": "Вийти",
     "lightTheme": "Світла тема",
-    "darkTheme": "Темна тема"
+    "darkTheme": "Темна тема",
+    "cup": "Кубок"
   },
   "login": {
     "subtitle": "Чемпіонат світу 2026 — дружні ставки",
@@ -75,7 +76,8 @@
     "player": "Гравець",
     "rounds": "Тури",
     "points": "Очки",
-    "coefSum": "Сума коеф"
+    "coefSum": "Сума коеф",
+    "champion": "Чемпіон ліги"
   },
   "admin": {
     "title": "Тури",
@@ -127,7 +129,11 @@
     "contestantsTitle": "Учасники сезону",
     "contestantsSubtitle": "Керуйте списком активних учасників поточного сезону.",
     "contestantActive": "Активний",
-    "contestantInactive": "Неактивний"
+    "contestantInactive": "Неактивний",
+    "cup": "Кубок",
+    "competitionLabel": "Турнір",
+    "cupStageLabel": "Стадія кубка",
+    "createRoundError": "Не вдалося створити тур"
   },
   "seasons": {
     "current": "Поточний сезон"
@@ -313,5 +319,49 @@
     "noNickname": "без нікнейму",
     "telegramLabel": "Telegram",
     "noTelegram": "немає telegram"
+  },
+  "competition": {
+    "LEAGUE": "Ліга",
+    "CUP": "Кубок"
+  },
+  "cupStage": {
+    "QUALIFICATION": "Кваліфікація",
+    "ROUND_OF_16": "1/8 фіналу",
+    "QUARTER_FINAL": "Чвертьфінал",
+    "SEMI_FINAL": "Півфінал",
+    "FINAL": "Фінал"
+  },
+  "cup": {
+    "title": "Кубок",
+    "adminTitle": "Керування кубком",
+    "qualification": "Кваліфікація",
+    "knockout": "Плей-оф",
+    "rank": "#",
+    "player": "Гравець",
+    "points": "Очки",
+    "coefScore": "Сума коеф.",
+    "statusHeader": "Статус",
+    "status": {
+      "ACTIVE": "У грі",
+      "OUT": "Вибув",
+      "WINNER": "Володар кубка"
+    },
+    "cutNote": "Перші {count} виходять у плей-оф.",
+    "noContestants": "У цьому сезоні немає учасників.",
+    "drawPending": "Жеребкування ще не проведено — сітка з'явиться після кваліфікації та жеребкування.",
+    "tbd": "Визначиться",
+    "winner": "Володар кубка",
+    "overridden": "Змінено адміном",
+    "overrideLabel": "Переможець пари",
+    "overrideAuto": "Авто",
+    "runDraw": "Провести жеребкування",
+    "redoDraw": "Переграти жеребкування",
+    "redoConfirm": "Видалити поточне жеребкування та всі ручні результати пар?",
+    "drawDone": "Жеребкування вже проведено.",
+    "drawNoQualRounds": "Спочатку створіть кваліфікаційні тури кубка.",
+    "drawQualIncomplete": "Спочатку мають бути розраховані всі кваліфікаційні тури.",
+    "drawTooFew": "Для кубка потрібно щонайменше 2 учасники.",
+    "yourOpponent": "Ваш суперник:",
+    "youAreOut": "Ви вибули з кубка. Ставити можна, але результати не впливають на кубок."
   }
 }

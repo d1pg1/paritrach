@@ -5,6 +5,7 @@ import { CreateRoundForm } from "./CreateRoundForm"
 import { CreateSeasonForm } from "./CreateSeasonForm"
 import { StartSeasonForm } from "./StartSeasonForm"
 import { CurrentSeasonNameEditor } from "./CurrentSeasonNameEditor"
+import { CompetitionBadge } from "@/components/cup/CompetitionBadge"
 
 const STATUS_COLOR: Record<string, string> = {
   SETUP: "text-subtle",
@@ -17,6 +18,8 @@ interface RoundRow {
   id: string
   name: string
   status: string
+  competition: string
+  cupStage: string | null
   _count: { matches: number; bets: number }
 }
 
@@ -52,6 +55,12 @@ export default async function AdminPage() {
           >
             {t("contestants")}
           </Link>
+          <Link
+            href="/admin/cup"
+            className="bg-surface-2 hover:bg-surface-3 text-fg font-bold rounded-lg px-4 py-2 text-sm transition-colors"
+          >
+            {t("cup")}
+          </Link>
           <CreateSeasonForm initialName={settings?.currentSeasonName ?? null} />
           <StartSeasonForm users={startSeasonUsers} />
           <CreateRoundForm />
@@ -71,7 +80,10 @@ export default async function AdminPage() {
               className="flex items-center justify-between bg-surface border border-line rounded-xl px-5 py-4 hover:border-yellow-500 transition-colors"
             >
               <div>
-                <p className="font-semibold text-fg">{r.name}</p>
+                <div className="flex items-center gap-2">
+                  <p className="font-semibold text-fg">{r.name}</p>
+                  <CompetitionBadge competition={r.competition} cupStage={r.cupStage} />
+                </div>
                 <p className="text-sm text-muted mt-0.5">
                   {t("matchesCount", { matches: r._count.matches, bets: r._count.bets })}
                 </p>

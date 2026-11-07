@@ -34,6 +34,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             >
               {t("scoreboard")}
             </Link>
+            <Link
+              href="/cup"
+              className="text-sm text-fg-3 hover:text-accent transition-colors"
+            >
+              {t("cup")}
+            </Link>
             {session?.user?.role === "ADMIN" && (
               <Link
                 href="/admin"

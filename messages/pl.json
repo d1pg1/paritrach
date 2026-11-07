@@ -5,7 +5,8 @@
     "admin": "Admin",
     "signOut": "Wyloguj",
     "lightTheme": "Jasny motyw",
-    "darkTheme": "Ciemny motyw"
+    "darkTheme": "Ciemny motyw",
+    "cup": "Puchar"
   },
   "login": {
     "subtitle": "Mistrzostwa Świata 2026 — przyjacielskie zakłady",
@@ -75,7 +76,8 @@
     "player": "Gracz",
     "rounds": "Rundy",
     "points": "Punkty",
-    "coefSum": "Suma wsp"
+    "coefSum": "Suma wsp",
+    "champion": "Mistrz ligi"
   },
   "admin": {
     "title": "Rundy",
@@ -123,7 +125,11 @@
     "contestantsTitle": "Zawodnicy sezonu",
     "contestantsSubtitle": "Zarządzaj listą aktywnych zawodników w bieżącym sezonie.",
     "contestantActive": "Aktywny",
-    "contestantInactive": "Nieaktywny"
+    "contestantInactive": "Nieaktywny",
+    "cup": "Puchar",
+    "competitionLabel": "Rozgrywki",
+    "cupStageLabel": "Etap pucharu",
+    "createRoundError": "Nie udało się utworzyć kolejki"
   },
   "seasons": {
     "current": "Bieżący sezon"
@@ -309,5 +315,49 @@
     "noNickname": "brak pseudonimu",
     "telegramLabel": "Telegram",
     "noTelegram": "brak telegramu"
+  },
+  "competition": {
+    "LEAGUE": "Liga",
+    "CUP": "Puchar"
+  },
+  "cupStage": {
+    "QUALIFICATION": "Kwalifikacje",
+    "ROUND_OF_16": "1/8 finału",
+    "QUARTER_FINAL": "Ćwierćfinał",
+    "SEMI_FINAL": "Półfinał",
+    "FINAL": "Finał"
+  },
+  "cup": {
+    "title": "Puchar",
+    "adminTitle": "Zarządzanie pucharem",
+    "qualification": "Kwalifikacje",
+    "knockout": "Faza pucharowa",
+    "rank": "#",
+    "player": "Gracz",
+    "points": "Punkty",
+    "coefScore": "Suma kursów",
+    "statusHeader": "Status",
+    "status": {
+      "ACTIVE": "W grze",
+      "OUT": "Odpadł",
+      "WINNER": "Zdobywca pucharu"
+    },
+    "cutNote": "Pierwszych {count} awansuje do fazy pucharowej.",
+    "noContestants": "Brak uczestników w tym sezonie.",
+    "drawPending": "Losowanie jeszcze się nie odbyło — drabinka pojawi się po kwalifikacjach i losowaniu.",
+    "tbd": "Do ustalenia",
+    "winner": "Zdobywca pucharu",
+    "overridden": "Zmienione przez admina",
+    "overrideLabel": "Zwycięzca pary",
+    "overrideAuto": "Auto",
+    "runDraw": "Przeprowadź losowanie",
+    "redoDraw": "Powtórz losowanie",
+    "redoConfirm": "Usunąć obecne losowanie i wszystkie ręczne wyniki par?",
+    "drawDone": "Losowanie już się odbyło.",
+    "drawNoQualRounds": "Najpierw utwórz kolejki kwalifikacyjne pucharu.",
+    "drawQualIncomplete": "Najpierw muszą zostać rozliczone wszystkie kolejki kwalifikacyjne.",
+    "drawTooFew": "Puchar wymaga co najmniej 2 uczestników.",
+    "yourOpponent": "Twój rywal:",
+    "youAreOut": "Odpadłeś z pucharu. Nadal możesz obstawiać, ale wyniki nie wpływają na puchar."
   }
 }

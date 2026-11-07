@@ -7,6 +7,10 @@ import { LiveScorePoller } from "./LiveScorePoller"
 import { settleRound } from "@/lib/settle-round"
 import { getTeamLogoMap } from "@/lib/team-logo-resolver"
 import { buildRoundH2HPairings } from "@/lib/h2h-scoring"
+import { isKnockoutRound } from "@/lib/cup"
+import { loadCup, toCupView } from "@/lib/cup-data"
+import { CompetitionBadge } from "@/components/cup/CompetitionBadge"
+import { KnockoutTieBlock } from "./KnockoutTieBlock"
 
 interface MatchRow {
   id: string
@@ -94,7 +98,8 @@ export default async function RoundPage({ params }: { params: Promise<{ id: stri
   if (!round) notFound()
 
   const teamNames = round.matches.flatMap((m) => [m.homeTeam, m.awayTeam])
-  const [teamLogoMap, contestants] = await Promise.all([
+  const knockout = isKnockoutRound(round)
+  const [teamLogoMap, contestants, cup] = await Promise.all([
     getTeamLogoMap(teamNames),
     // Not round.season.contestants: current-season rounds and contestants both have seasonId null.
     db.seasonContestant.findMany({
@@ -102,6 +107,7 @@ export default async function RoundPage({ params }: { params: Promise<{ id: stri
       orderBy: { drawPosition: "asc" },
       select: { userId: true, user: { select: { username: true, nickname: true, logoUrl: true } } },
     }),
+    knockout ? loadCup(round.seasonId) : Promise.resolve(null),
   ])
   const h2h = buildRoundH2HPairings(round, round.matches.flatMap((m) => m.bets))
 
@@ -128,13 +134,20 @@ export default async function RoundPage({ params }: { params: Promise<{ id: stri
   return (
     <div>
       <div className="mb-6">
-        <h1 className="text-2xl font-bold">{round.name}</h1>
+        <div className="flex items-center gap-3">
+          <h1 className="text-2xl font-bold">{round.name}</h1>
+          <CompetitionBadge competition={round.competition} cupStage={round.cupStage} />
+        </div>
         <p className="text-sm text-muted mt-1">
           {isBettingOpen && t("bettingOpen")}
           {isResults && t("resultsIn")}
           {round.status === "CLOSED" && t("closed")}
         </p>
       </div>
+
+      {cup && round.cupStage && (
+        <KnockoutTieBlock view={toCupView(cup)} stage={round.cupStage} currentUserId={session.user.id} />
+      )}
 
       {round.matches.length === 0 ? (
         <p className="text-muted">{t("noMatches")}</p>

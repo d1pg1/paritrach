@@ -18,6 +18,8 @@ export async function POST(req: Request) {
       where: { seasonId: null },
       data: { seasonId: created.id },
     })
+    await tx.cupBracketSlot.updateMany({ where: { seasonId: null }, data: { seasonId: created.id } })
+    await tx.cupTieOverride.updateMany({ where: { seasonId: null }, data: { seasonId: created.id } })
     // Copy current contestants to the archived season
     const currentContestants = await tx.seasonContestant.findMany({
       where: { seasonId: null },

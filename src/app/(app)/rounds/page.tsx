@@ -5,6 +5,7 @@ import Link from "next/link"
 import { Suspense } from "react"
 import { SeasonSelector } from "@/components/SeasonSelector"
 import { resolveCurrentSeason } from "@/lib/current-season"
+import { CompetitionBadge } from "@/components/cup/CompetitionBadge"
 
 const STATUS_COLOR: Record<string, string> = {
   SETUP: "text-subtle",
@@ -17,6 +18,8 @@ interface RoundRow {
   id: string
   name: string
   status: string
+  competition: string
+  cupStage: string | null
   _count: { matches: number }
 }
 
@@ -60,7 +63,10 @@ export default async function RoundsPage({
             >
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="font-semibold text-lg text-fg">{round.name}</p>
+                  <div className="flex items-center gap-2">
+                    <p className="font-semibold text-lg text-fg">{round.name}</p>
+                    <CompetitionBadge competition={round.competition} cupStage={round.cupStage} />
+                  </div>
                   <p className="text-sm text-muted mt-0.5">
                     {t("matchCount", { count: round._count.matches })}
                   </p>

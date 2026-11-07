@@ -2,6 +2,8 @@ import { db } from "@/lib/db"
 import { applyQuietHoursAdjustment } from "@/lib/quiet-hours"
 import { scheduleReminder } from "@/lib/qstash"
 import { escapeHtml, sendGroupMessage } from "@/lib/telegram"
+import { isKnockoutRound, STAGE_LABEL_EN, type CupStage } from "@/lib/cup"
+import { loadCup } from "@/lib/cup-data"
 
 const THREE_HOURS_MS = 3 * 60 * 60 * 1000
 
@@ -31,18 +33,39 @@ export async function notifyMinCoefBet(
   }
 }
 
+/** e.g. "🏆 Cup · Quarter-final" for Cup rounds, null for League rounds. */
+export function cupRoundLabel(round: { competition: string; cupStage: string | null }): string | null {
+  if (round.competition !== "CUP") return null
+  return round.cupStage ? `🏆 Cup · ${STAGE_LABEL_EN[round.cupStage as CupStage]}` : "🏆 Cup"
+}
+
 // Current season contestants who have a Telegram username to tag.
-async function getTaggableContestants() {
+// For a Cup knockout round, only the participants of that stage's ties (FR-9.2):
+// contestants who are out of the Cup can still bet but aren't tagged.
+async function getTaggableContestants(roundId?: string) {
   // Current season contestants live under Settings.currentSeasonId once "Start Season"
   // has been used; seasonId: null is only still current for installs that haven't run
   // that flow yet.
   const settings = await db.settings.findUnique({ where: { id: "singleton" } })
   const currentSeasonId = settings?.currentSeasonId ?? null
 
-  return db.seasonContestant.findMany({
+  const contestants = await db.seasonContestant.findMany({
     where: { seasonId: currentSeasonId, user: { telegramUsername: { not: null } } },
     include: { user: { select: { username: true, telegramUsername: true } } },
   })
+
+  const round = roundId
+    ? await db.round.findUnique({
+        where: { id: roundId },
+        select: { competition: true, cupStage: true, seasonId: true },
+      })
+    : null
+  if (!round || !isKnockoutRound(round)) return contestants
+
+  const cup = await loadCup(round.seasonId)
+  const stage = cup.bracket?.stages.find((s) => s.stage === round.cupStage)
+  const participants = new Set(stage?.ties.flatMap((t) => [t.a, t.b]).filter((id): id is string => id != null))
+  return contestants.filter((c) => participants.has(c.userId))
 }
 
 export async function getUsersWithMissingBets(
@@ -51,7 +74,7 @@ export async function getUsersWithMissingBets(
   const eligibleMatchCount = await db.match.count({ where: { roundId, isEligible: true } })
   if (eligibleMatchCount === 0) return []
 
-  const contestants = await getTaggableContestants()
+  const contestants = await getTaggableContestants(roundId)
   if (contestants.length === 0) return []
 
   const betCounts = await db.bet.groupBy({
@@ -83,11 +106,13 @@ export async function notifyRoundOpened(roundId: string): Promise<void> {
   if (!round) return
 
   try {
-    const contestants = await getTaggableContestants()
+    const contestants = await getTaggableContestants(round.id)
     const mentions = contestants.map((c) => `@${escapeHtml(c.user.telegramUsername!)}`).join(" ")
-    await sendGroupMessage(
-      `🟡 Round <b>${escapeHtml(round.name)}</b> is open for betting!${mentions ? `\n\n${mentions}` : ""}`
-    )
+    const cupLabel = cupRoundLabel(round)
+    const headline = cupLabel
+      ? `${cupLabel} <b>${escapeHtml(round.name)}</b> is open for betting!`
+      : `🟡 Round <b>${escapeHtml(round.name)}</b> is open for betting!`
+    await sendGroupMessage(`${headline}${mentions ? `\n\n${mentions}` : ""}`)
   } catch (err) {
     console.error("[telegram] failed to send round-opened announcement", err)
   }

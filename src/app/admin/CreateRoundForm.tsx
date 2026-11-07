@@ -4,9 +4,19 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
 
+const CUP_STAGES = ["QUALIFICATION", "ROUND_OF_16", "QUARTER_FINAL", "SEMI_FINAL", "FINAL"] as const
+type CupStageOption = (typeof CUP_STAGES)[number]
+
+const selectClass =
+  "bg-surface border border-line-2 text-fg rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-yellow-400"
+
 export function CreateRoundForm() {
   const t = useTranslations("admin")
+  const tc = useTranslations("competition")
+  const ts = useTranslations("cupStage")
   const [name, setName] = useState("")
+  const [competition, setCompetition] = useState<"LEAGUE" | "CUP">("LEAGUE")
+  const [cupStage, setCupStage] = useState<CupStageOption>("QUALIFICATION")
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
@@ -19,14 +29,15 @@ export function CreateRoundForm() {
     const res = await fetch("/api/admin/rounds", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name }),
+      body: JSON.stringify({ name, competition, cupStage: competition === "CUP" ? cupStage : null }),
     })
     setLoading(false)
     if (!res.ok) {
-      setError(await res.text())
+      setError((await res.text()) || t("createRoundError"))
       return
     }
     setName("")
+    setCompetition("LEAGUE")
     setOpen(false)
     router.refresh()
   }
@@ -41,7 +52,7 @@ export function CreateRoundForm() {
           {t("newRound")}
         </button>
       ) : (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <input
             autoFocus
             type="text"
@@ -51,6 +62,29 @@ export function CreateRoundForm() {
             className="bg-surface border border-line-2 text-fg placeholder-subtle rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-yellow-400"
             onKeyDown={(e) => e.key === "Enter" && handleCreate()}
           />
+          <select
+            aria-label={t("competitionLabel")}
+            value={competition}
+            onChange={(e) => setCompetition(e.target.value as "LEAGUE" | "CUP")}
+            className={selectClass}
+          >
+            <option value="LEAGUE">{tc("LEAGUE")}</option>
+            <option value="CUP">{tc("CUP")}</option>
+          </select>
+          {competition === "CUP" && (
+            <select
+              aria-label={t("cupStageLabel")}
+              value={cupStage}
+              onChange={(e) => setCupStage(e.target.value as CupStageOption)}
+              className={selectClass}
+            >
+              {CUP_STAGES.map((s) => (
+                <option key={s} value={s}>
+                  {ts(s)}
+                </option>
+              ))}
+            </select>
+          )}
           <button
             onClick={handleCreate}
             disabled={loading || !name.trim()}
