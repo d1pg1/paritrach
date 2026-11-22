@@ -62,7 +62,9 @@ export async function POST(req: Request) {
   const data: { name: string; seasonId?: string; sequenceNumber?: number } = { name: name.trim() }
   if (season?.format === "H2H") {
     const lastRound = await db.round.findFirst({
-      where: { seasonId: currentSeasonId },
+      // Cup rounds share the season but have a null sequenceNumber, and Postgres sorts
+      // NULLs first on DESC — without this filter a Cup round resets the count to 1.
+      where: { seasonId: currentSeasonId, sequenceNumber: { not: null } },
       orderBy: { sequenceNumber: "desc" },
       select: { sequenceNumber: true },
     })
