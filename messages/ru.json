@@ -483,7 +483,8 @@
     "h2hWinless": "{name} — {count, plural, one {# тур} few {# тура} many {# туров} other {# тура}} подряд без побед в личных встречах.",
     "pairNeverWon": "{winner} vs {loser}: {count, plural, one {# встреча} few {# встречи} many {# встреч} other {# встречи}}, и все победы — {winner}.",
     "revenge": "Реванш! В прошлой встрече {winner} — {loser} было {score}.",
-    "topClash": "Матч верхушки таблицы: {a} ({ra}-е место) против {b} ({rb}-е)."
+    "topClash": "Матч верхушки таблицы: {a} ({ra}-е место) против {b} ({rb}-е).",
+    "pairNeverWonDraws": "{winner} vs {loser}: {count, plural, one {# встреча} few {# встречи} many {# встреч} other {# встречи}} — {wins, plural, one {# победа} few {# победы} many {# побед} other {# победы}} {winner}, {draws, plural, one {# ничья} few {# ничьи} many {# ничьих} other {# ничьи}}, у {loser} побед нет."
   },
   "install": {
     "menu": "Установить приложение",

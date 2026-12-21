@@ -487,7 +487,8 @@
     "h2hWinless": "{name} hasn't won a head-to-head in {count} rounds.",
     "pairNeverWon": "{winner} vs {loser}: {count} meetings and {loser} is still waiting for a first win.",
     "revenge": "Revenge time! Last meeting: {winner} — {loser} {score}.",
-    "topClash": "Top-of-the-table clash: {a} ({ra}) vs {b} ({rb})."
+    "topClash": "Top-of-the-table clash: {a} ({ra}) vs {b} ({rb}).",
+    "pairNeverWonDraws": "{winner} vs {loser}: {count} meetings — {wins} wins for {winner}, {draws, plural, one {# draw} other {# draws}}, none for {loser}."
   },
   "install": {
     "menu": "Install the app",

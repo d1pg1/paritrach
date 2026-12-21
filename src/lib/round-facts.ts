@@ -11,6 +11,7 @@ export type FactKey =
   | "h2hWinless"
   | "h2hDominance"
   | "pairNeverWon"
+  | "pairNeverWonDraws"
   | "revenge"
   | "topClash"
 
@@ -120,9 +121,17 @@ export function buildRoundFacts(params: {
     if (ms.length >= 2) {
       const aWins = ms.filter((m) => m.result === "W").length
       const bWins = ms.filter((m) => m.result === "L").length
-      if (aWins === 0 || bWins === 0) {
+      // One side never beat the other, and the other won at least twice.
+      // Draws are named explicitly so "all wins" never hides a drawn meeting.
+      const wins = Math.max(aWins, bWins)
+      if ((aWins === 0 || bWins === 0) && wins >= 2) {
         const [winner, loser] = aWins === 0 ? [nameB, nameA] : [nameA, nameB]
-        if (aWins + bWins > 0) facts.push({ icon: "🧱", key: "pairNeverWon", values: { winner, loser, count: ms.length }, weight: 58, about: [a, b] })
+        const draws = ms.length - wins
+        facts.push(
+          draws === 0
+            ? { icon: "🧱", key: "pairNeverWon", values: { winner, loser, count: ms.length }, weight: 58, about: [a, b] }
+            : { icon: "🧱", key: "pairNeverWonDraws", values: { winner, loser, count: ms.length, wins, draws }, weight: 54, about: [a, b] }
+        )
       }
     }
 

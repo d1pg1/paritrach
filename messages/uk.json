@@ -487,7 +487,8 @@
     "h2hWinless": "{name} — {count, plural, one {# тур} few {# тури} many {# турів} other {# туру}} поспіль без перемог в особистих зустрічах.",
     "pairNeverWon": "{winner} vs {loser}: {count, plural, one {# зустріч} few {# зустрічі} many {# зустрічей} other {# зустрічі}}, і всі перемоги — {winner}.",
     "revenge": "Реванш! В минулій зустрічі {winner} — {loser} було {score}.",
-    "topClash": "Матч верхівки таблиці: {a} ({ra}-е місце) проти {b} ({rb}-е)."
+    "topClash": "Матч верхівки таблиці: {a} ({ra}-е місце) проти {b} ({rb}-е).",
+    "pairNeverWonDraws": "{winner} vs {loser}: {count, plural, one {# зустріч} few {# зустрічі} many {# зустрічей} other {# зустрічі}} — {wins, plural, one {# перемога} few {# перемоги} many {# перемог} other {# перемоги}} {winner}, {draws, plural, one {# нічия} few {# нічиї} many {# нічиїх} other {# нічиї}}, у {loser} перемог немає."
   },
   "install": {
     "menu": "Встановити застосунок",
