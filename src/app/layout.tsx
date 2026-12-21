@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   description: "Friendly World Cup betting — no real money",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "PariTrach", statusBarStyle: "black" },
-  icons: { apple: "/apple-icon.png", icon: "/icon-192.png" },
+  icons: { apple: "/apple-icon-v2.png", icon: "/icon-v2-192.png" },
 }
 
 export const viewport: Viewport = { themeColor: "#000000", width: "device-width", initialScale: 1, viewportFit: "cover" }

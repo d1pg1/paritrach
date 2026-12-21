@@ -121,7 +121,7 @@ export function InstallApp() {
       {banner && (
         <div className="sm:hidden fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 flex items-center gap-3 rounded-2xl border border-accent-3/70 bg-surface/95 backdrop-blur px-3 py-2.5 shadow-lg shadow-black/40">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/icon-192.png" width={36} height={36} alt="" className="rounded-lg flex-none" />
+          <img src="/icon-v2-192.png" width={36} height={36} alt="" className="rounded-lg flex-none" />
           <button type="button" onClick={() => void start()} className="flex-1 min-w-0 text-left">
             <span className="block text-sm font-semibold text-fg leading-tight">{t("bannerTitle")}</span>
             <span className="block text-xs text-subtle leading-tight mt-0.5">{t("bannerText")}</span>
@@ -147,7 +147,7 @@ export function InstallApp() {
           >
             <div className="flex items-center gap-3.5 mb-5">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/icon-192.png" width={52} height={52} alt="" className="rounded-xl" />
+              <img src="/icon-v2-192.png" width={52} height={52} alt="" className="rounded-xl" />
               <div>
                 <h3 className="font-display font-bold text-lg text-fg leading-tight">{t("title")}</h3>
                 <p className="text-sm text-subtle mt-0.5">{t("after")}</p>
