@@ -6,7 +6,9 @@
     "signOut": "Sign out",
     "lightTheme": "Light theme",
     "darkTheme": "Dark theme",
-    "cup": "Cup"
+    "cup": "Cup",
+    "language": "Language",
+    "rules": "Rules"
   },
   "login": {
     "subtitle": "World Cup 2026 — friendly betting",
@@ -25,7 +27,17 @@
       "BETTING": "Betting open",
       "CLOSED": "Closed",
       "RESULTS": "Results in"
-    }
+    },
+    "placeBets": "Bets {placed}/{total}",
+    "vs": "vs",
+    "myPicks": "My picks",
+    "finished": "Finished rounds",
+    "liveNow": "Match on",
+    "nextMatch": "next match {time}",
+    "soFar": "so far",
+    "currentScore": "Current score",
+    "showAllFinished": "Show all ({count})",
+    "collapseFinished": "Show less"
   },
   "round": {
     "bettingOpen": "Place one bet per match before it starts.",
@@ -52,7 +64,9 @@
       "combo_dc_interval": "Double Chance & Interval",
       "combo_h2h_interval": "Result & Interval",
       "to_qualify": "To Qualify",
-      "legacy": "Legacy"
+      "legacy": "Legacy",
+      "first_goal": "First goal",
+      "correct_score": "Correct score"
     },
     "won": "+1 pt (+{coef} coef)",
     "lost": "Lost",
@@ -67,7 +81,41 @@
     "betLost": "Lost",
     "betPending": "—",
     "noBetYet": "No bet yet",
-    "betPlaced": "Bet placed"
+    "betPlaced": "Bet placed",
+    "ui": {
+      "draw": "Draw",
+      "noGoal": "No goal",
+      "orDraw": "{team} or draw",
+      "noDraw": "No draw",
+      "yes": "Yes",
+      "no": "No",
+      "over": "Over",
+      "under": "Under",
+      "line": "Line",
+      "handicap": "Handicap",
+      "goalsRange": "{range} goals",
+      "allLines": "More lines ({count})",
+      "fewerLines": "Main lines only",
+      "goals": "goals",
+      "teamGoals": "{team} goals"
+    },
+    "short": {
+      "w1": "1",
+      "x": "X",
+      "w2": "2",
+      "over": "O",
+      "under": "U",
+      "hcp": "H{n}",
+      "btts": "BTTS",
+      "yes": "yes",
+      "no": "no",
+      "goals": "Goals",
+      "h1": "1H",
+      "firstGoal": "1st goal",
+      "noGoal": "No goal",
+      "qualify": "Qualify"
+    },
+    "noBetShort": "No bet"
   },
   "scoreboard": {
     "title": "Scoreboard",
@@ -77,7 +125,9 @@
     "rounds": "Rounds",
     "points": "Points",
     "coefSum": "Coef sum",
-    "champion": "League champion"
+    "champion": "League champion",
+    "form": "Form",
+    "coefShort": "Odds"
   },
   "admin": {
     "title": "Rounds",
@@ -136,7 +186,9 @@
     "createRoundError": "Could not create round"
   },
   "seasons": {
-    "current": "Current Season"
+    "current": "Current Season",
+    "label": "Season",
+    "now": "now"
   },
   "rules": {
     "buttonLabel": "Rules",
@@ -293,14 +345,24 @@
       "bestMarket": "Best market",
       "betCount": "{count, plural, one {# bet} other {# bets}}",
       "noData": "Not enough data yet",
-      "biggestWin": "Biggest win"
+      "biggestWin": "Biggest win",
+      "place": "Position",
+      "placeValue": "{rank} of {of}",
+      "points": "{count, plural, one {# pt} other {# pts}}",
+      "biggestOdds": "Biggest odds hit",
+      "avgCoef": "Average odds",
+      "avgCoefSub": "across all bets"
     },
     "headToHead": {
       "title": "Head-to-head record",
       "empty": "No head-to-head matchups yet.",
       "record": "{wins}-{draws}-{losses}"
     },
-    "overall": "Overall"
+    "overall": "Overall",
+    "form": "Form",
+    "results": "Recent rounds",
+    "allRounds": "All rounds this season ({count})",
+    "collapse": "Show less"
   },
   "adminUsers": {
     "title": "Users",
@@ -363,5 +425,90 @@
     "drawTooFew": "A Cup needs at least 2 contestants.",
     "yourOpponent": "Your opponent:",
     "youAreOut": "You are out of the Cup. You can still bet, but your results don't affect the Cup."
+  },
+  "form": {
+    "short": {
+      "W": "W",
+      "D": "D",
+      "L": "L"
+    },
+    "long": {
+      "W": "Win",
+      "D": "Draw",
+      "L": "Loss"
+    }
+  },
+  "matchup": {
+    "correctOf": "correct of {count}",
+    "chances": "Chance to win the round",
+    "live": "live",
+    "winOf": "{name} wins",
+    "draw": "Draw",
+    "expected": "Expected correct picks: {a} vs {b}",
+    "seasonHitRate": "season hit rate",
+    "recentHitRate": "last {count} picks",
+    "allTimeHitRate": "all-time hit rate",
+    "h2hWins": "head-to-head wins",
+    "last10": "last 10 picks",
+    "howTitle": "How is this calculated?",
+    "howBody": "For each match in the round we estimate the chance a player gets it right: their all-time, season and last-15 hit rates (smoothed so three lucky picks don't read as 100%), adjusted by their history on bets involving these exact clubs. Once a match kicks off and the pick is visible, the bookmaker's odds take most of the weight, and a settled pick is simply 1 or 0. We then combine every possible round outcome into win / draw / loss chances. Before the round starts, past meetings nudge the numbers a little.",
+    "byMatch": "By match",
+    "clubNote": "Under each player: how many of their bets on this club’s matches landed, all time. “3 of 5” = right 3 times out of 5.",
+    "meetings": "Head-to-head",
+    "noMeetings": "No meetings yet.",
+    "draws": "draws",
+    "lastRounds": "Form · {name}",
+    "noBet": "no bet",
+    "final": {
+      "W": "{a} won",
+      "D": "draw",
+      "L": "{b} won"
+    },
+    "compare": "Comparison",
+    "last5": "last 5 picks",
+    "pickChance": "chance to hit",
+    "winsOf": "wins · {name}",
+    "winnerIs": "{name} won",
+    "formOf": "Form ·",
+    "vsName": "vs {name}",
+    "clubShort": "{wins} of {total}",
+    "pickWon": "hit",
+    "pickLost": "missed"
+  },
+  "facts": {
+    "streakRecordBroken": "{name}: {count} correct in a row — a new league record (previous: {holder}, {record}, {season}).",
+    "streakRecordTied": "{name}: {count} correct in a row, level with the league record ({holder}, {season}). One more sets a new one.",
+    "streakRecordChase": "{name}: {count} correct in a row. The record is {holder}'s {record} — {left} more to beat it.",
+    "streakHot": "{name} is on fire: {count} correct in a row.",
+    "coldStreak": "{name} has missed {count} picks in a row — time to bounce back.",
+    "h2hUnbeaten": "{name} is unbeaten in {count} head-to-head rounds.",
+    "h2hDominance": "{winner} vs {loser}: {winner} has won the last {count} meetings in a row.",
+    "streakRecordExtends": "{name} keeps extending the league-record run: {count} correct in a row.",
+    "h2hWinless": "{name} hasn't won a head-to-head in {count} rounds.",
+    "pairNeverWon": "{winner} vs {loser}: {count} meetings and {loser} is still waiting for a first win.",
+    "revenge": "Revenge time! Last meeting: {winner} — {loser} {score}.",
+    "topClash": "Top-of-the-table clash: {a} ({ra}) vs {b} ({rb})."
+  },
+  "install": {
+    "menu": "Install the app",
+    "button": "Install",
+    "bannerTitle": "PariTrach on your phone",
+    "bannerText": "Opens like an app",
+    "title": "PariTrach as an app",
+    "after": "A PT icon appears on your home screen: rounds, bets and table in one tap.",
+    "ios": [
+      "Tap “Share” at the bottom of Safari (or first •••)",
+      "Choose “Add to Home Screen”",
+      "Tap “Add”"
+    ],
+    "android": [
+      "Open the browser menu ⋮",
+      "Choose “Install app” or “Add to Home screen”",
+      "Confirm"
+    ],
+    "inapp": "Telegram, Instagram and similar apps can’t install it. Open the link in Safari or Chrome (menu ⋮ or ••• → “Open in browser”) and tap the button there.",
+    "other": "Open PariTrach on your phone in Safari or Chrome to get the install button.",
+    "done": "Got it",
+    "close": "Close"
   }
 }

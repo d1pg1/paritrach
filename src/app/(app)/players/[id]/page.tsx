@@ -8,6 +8,13 @@ import { UserAvatar } from "@/components/UserAvatar"
 import { SeasonSelector } from "@/components/SeasonSelector"
 import { getPlayerStats } from "@/lib/player-stats"
 import { computeHeadToHeadRecords } from "@/lib/h2h-scoring"
+import { ShowMore } from "@/components/ShowMore"
+import { getPlayerColors } from "@/lib/player-colors-server"
+import { hexOf } from "@/lib/player-colors"
+import { getCurrentSeasonId } from "@/lib/current-season"
+import { getAllMeetings, meetingsFor } from "@/lib/matchup-data"
+import { FormBadge, FormStrip } from "@/components/Form"
+import { getLocale } from "next-intl/server"
 
 function StatCard({ label, value, sub }: { label: string; value: React.ReactNode; sub?: React.ReactNode }) {
   return (
@@ -28,9 +35,15 @@ export default async function PlayerPage({
 }) {
   const { id } = await params
   const { seasonId: rawSeasonId } = await searchParams
-  const seasonId = rawSeasonId && rawSeasonId !== "current" ? rawSeasonId : null
   const session = await auth()
   if (!session?.user) return null
+
+  // Default view is the current season; "all" = all-time.
+  const currentSeasonId = await getCurrentSeasonId()
+  const isAll = rawSeasonId === "all"
+  const isCurrent = !rawSeasonId || rawSeasonId === "current" || rawSeasonId === currentSeasonId
+  const seasonId: string | null | undefined = isAll ? undefined : isCurrent ? currentSeasonId : rawSeasonId
+  const locale = await getLocale()
 
   const t = await getTranslations("players")
   const tMarkets = await getTranslations("betting.markets")
@@ -45,17 +58,34 @@ export default async function PlayerPage({
         NOT: { OR: [{ name: { contains: "test", mode: "insensitive" } }, { name: { contains: "тест", mode: "insensitive" } }] },
       },
       orderBy: { archivedAt: "desc" },
-      select: { id: true, name: true },
+      select: { id: true, name: true, format: true },
     }),
   ])
   if (!user) notFound()
 
-  const [stats, rivalries] = await Promise.all([
-    getPlayerStats(id, seasonId),
-    computeHeadToHeadRecords(id, seasonId),
-  ])
+  const currentSeason = seasons.find((s) => s.id === currentSeasonId)
+  const otherSeasons = seasons.filter((s) => s.id !== currentSeasonId)
+  const selectorOptions = [...otherSeasons.map((s) => ({ id: s.id, name: s.name })), { id: "all", name: t("overall") }]
+  const selectorValue = isAll ? "all" : isCurrent ? null : seasonId ?? null
 
-  const rivalIds = rivalries.map((r) => r.opponentId)
+  const [stats, rivalries, allMeetings, colors] = await Promise.all([
+    getPlayerStats(id, seasonId),
+    computeHeadToHeadRecords(id, seasonId ?? undefined),
+    getAllMeetings(),
+    getPlayerColors(),
+  ])
+  const myColor = colors[id]
+
+  const meetings = meetingsFor(allMeetings, id, seasonId ? { seasonId } : {})
+  const formResults = meetings.slice(0, 10).map((m) => m.result)
+  const rivalryForm = new Map<string, ("W" | "D" | "L")[]>()
+  for (const m of meetings) {
+    const list = rivalryForm.get(m.opponentId) ?? []
+    if (list.length < 5) list.push(m.result)
+    rivalryForm.set(m.opponentId, list)
+  }
+
+  const rivalIds = [...new Set([...rivalries.map((r) => r.opponentId), ...meetings.map((m) => m.opponentId)])]
   const rivals = rivalIds.length
     ? await db.user.findMany({
         where: { id: { in: rivalIds } },
@@ -89,18 +119,26 @@ export default async function PlayerPage({
 
       {seasons.length > 0 && (
         <Suspense fallback={<div className="h-9 mt-4" />}>
-          <SeasonSelector seasons={seasons} currentSeasonId={seasonId} currentSeasonName={t("overall")} />
+          <SeasonSelector seasons={selectorOptions} currentSeasonId={selectorValue} currentSeasonName={currentSeason?.name ?? t("overall")} />
         </Suspense>
       )}
 
       <div className="mt-4 grid md:grid-cols-2 gap-6 items-start">
         <div className="bg-surface border border-line rounded-2xl p-8 flex flex-col items-center justify-center text-center md:sticky md:top-6">
-          <UserAvatar logoUrl={user.logoUrl} displayName={displayName} size={160} />
+          <span className="inline-flex rounded-xl ring-4" style={{ ["--tw-ring-color" as string]: hexOf(myColor) }}>
+            <UserAvatar logoUrl={user.logoUrl} displayName={displayName} size={160} />
+          </span>
           <h1 className="text-2xl font-bold text-fg mt-5">{displayName}</h1>
           {stats.memberSince && (
             <p className="text-sm text-subtle mt-1" suppressHydrationWarning>
-              {t("memberSince", { date: stats.memberSince.toLocaleDateString(undefined, { year: "numeric", month: "long" }) })}
+              {t("memberSince", { date: stats.memberSince.toLocaleDateString(locale, { year: "numeric", month: "long" }) })}
             </p>
+          )}
+          {formResults.length > 0 && (
+            <div className="mt-4 flex flex-col items-center gap-1.5">
+              <span className="text-[10px] uppercase tracking-wider text-subtle">{t("form")}</span>
+              <FormStrip results={formResults} size={22} />
+            </div>
           )}
         </div>
 
@@ -111,15 +149,20 @@ export default async function PlayerPage({
               value={winRatePct}
               sub={t("stats.record", { wins: stats.wins, losses: stats.losses })}
             />
-            <StatCard label={t("stats.totalBets")} value={stats.totalBets} sub={t("stats.roundsPlayed", { count: stats.roundsPlayed })} />
+            <StatCard
+              label={t("stats.biggestOdds")}
+              value={stats.biggestWin ? `@${stats.biggestWin.coefficient.toFixed(2)}` : "—"}
+              sub={t("stats.roundsPlayed", { count: stats.roundsPlayed })}
+            />
             <StatCard
               label={t("stats.currentStreak")}
               value={streakLabel}
               sub={t("stats.bestStreak", { count: stats.bestWinStreak })}
             />
             <StatCard
-              label={t("stats.avgOdds")}
-              value={stats.avgExpressCoefficient !== null ? stats.avgExpressCoefficient.toFixed(2) : "—"}
+              label={t("stats.avgCoef")}
+              value={stats.avgCoefficient !== null ? stats.avgCoefficient.toFixed(2) : "—"}
+              sub={t("stats.avgCoefSub")}
             />
             <StatCard
               label={t("stats.favoriteMarket")}
@@ -166,8 +209,17 @@ export default async function PlayerPage({
                         <UserAvatar logoUrl={opponent.logoUrl} displayName={oppName} size={28} />
                         <span className="text-sm font-medium text-fg-2 truncate">{oppName}</span>
                       </div>
-                      <span className="text-sm font-mono text-muted flex-shrink-0">
-                        {t("headToHead.record", { wins: r.wins, draws: r.draws, losses: r.losses })}
+                      <span className="flex items-center gap-3 flex-shrink-0">
+                        <span className="hidden sm:inline-flex">
+                          <FormStrip results={rivalryForm.get(r.opponentId) ?? []} size={16} />
+                        </span>
+                        <span className="text-sm font-mono font-semibold tabular">
+                          <span className="text-win">{r.wins}</span>
+                          <span className="text-subtle">-</span>
+                          <span className="text-draw">{r.draws}</span>
+                          <span className="text-subtle">-</span>
+                          <span className="text-loss">{r.losses}</span>
+                        </span>
                       </span>
                     </Link>
                   )
@@ -175,6 +227,38 @@ export default async function PlayerPage({
               </div>
             )}
           </div>
+
+          {meetings.length > 0 && (
+            <div>
+              <h2 className="text-sm font-bold text-accent mb-2">{t("results")}</h2>
+              <div className="rounded-xl border border-line bg-surface divide-y divide-line overflow-hidden">
+                <ShowMore initial={5} moreLabel={t("allRounds", { count: meetings.length })} lessLabel={t("collapse")}>
+                {meetings.map((m) => {
+                  const opp = rivalById.get(m.opponentId)
+                  const oppName = opp ? opp.nickname ?? opp.username : "?"
+                  return (
+                    <Link
+                      key={m.roundId}
+                      href={`/rounds/${m.roundId}/vs/${id}/${m.opponentId}`}
+                      className="flex items-center gap-3 px-3.5 py-2.5 hover:bg-surface-2/50 transition-colors"
+                    >
+                      <span className="text-[11px] text-subtle font-mono w-11 flex-shrink-0">
+                        {m.date.toLocaleDateString(locale, { day: "2-digit", month: "2-digit" })}
+                      </span>
+                      <UserAvatar logoUrl={opp?.logoUrl} displayName={oppName} size={24} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm text-fg-2 truncate">{oppName}</span>
+                        <span className="block text-[11px] text-subtle truncate">{m.roundName}</span>
+                      </span>
+                      <span className="font-mono font-bold text-fg tabular">{m.mine}:{m.theirs}</span>
+                      <FormBadge result={m.result} />
+                    </Link>
+                  )
+                })}
+                </ShowMore>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

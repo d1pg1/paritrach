@@ -50,6 +50,10 @@
 
   --home: var(--color-sky-400);
   --away: var(--color-orange-400);
+
+  --win: #00a83f;
+  --draw: #f5a623;
+  --loss: #dc2a2a;
 }
 
 :root[data-theme="light"] {
@@ -137,14 +141,32 @@
   --color-home: var(--home);
   --color-away: var(--away);
 
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-heading), var(--font-body), ui-sans-serif, sans-serif;
+  --font-mono: var(--font-numeric), ui-monospace, monospace;
+
+  --color-win: var(--win);
+  --color-draw: var(--draw);
+  --color-loss: var(--loss);
 }
 
 @layer base {
   body {
     background: var(--page);
     color: var(--fg);
-    font-family: Arial, Helvetica, sans-serif;
+    font-family: var(--font-sans);
+  }
+  h1, h2 {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
   }
 }
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* iOS Safari otherwise inflates small labels ("text autosizing"), breaking compact layouts. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }

@@ -5,12 +5,7 @@ import { useTranslations } from "next-intl"
 import { UserAvatar } from "@/components/UserAvatar"
 import { TeamLogo } from "@/components/TeamLogo"
 import { TeamHistoryPanel, type HistoryType } from "@/components/TeamHistoryPanel"
-
-interface Outcome {
-  name: string
-  price: number
-  point?: number
-}
+import { MarketOutcomes, MARKET_ORDER, HIDDEN_MARKETS, MIN_COEF, describeSelection, shortSelection, type Outcome } from "./MarketOutcomes"
 
 interface Market {
   key: string
@@ -65,6 +60,14 @@ interface Pairing {
   contestantBLogoUrl: string | null
 }
 
+// Keeps the selected market tab visible inside the horizontal tab strip (no page scroll).
+function centerInScroller(el: HTMLButtonElement | null) {
+  const scroller = el?.closest(".overflow-x-auto") as HTMLElement | null
+  if (!el || !scroller) return
+  const delta = el.getBoundingClientRect().left - scroller.getBoundingClientRect().left
+  scroller.scrollLeft += delta - (scroller.clientWidth - el.clientWidth) / 2
+}
+
 export function BettingCard({
   match,
   existingBet,
@@ -98,6 +101,8 @@ export function BettingCard({
   onBetPlaced?: (matchId: string) => void
 }) {
   const t = useTranslations("betting")
+  const tu = useTranslations("betting.ui")
+  const ts = useTranslations("betting.short")
 
   const [selectedMarket, setSelectedMarket] = useState<string>(
     existingBet?.marketType ?? "h2h"
@@ -111,25 +116,22 @@ export function BettingCard({
   const [historyView, setHistoryView] = useState<HistoryType | null>(null)
 
   function marketLabel(key: string): string {
-    const knownKeys = ["h2h", "double_chance", "btts", "totals", "team_totals", "h2h_h1", "spreads", "player_first_goalscorer", "goals_interval", "combo_dc_total", "result_and_total", "combo_dc_interval", "combo_h2h_interval", "to_qualify", "legacy"] as const
+    const knownKeys = ["h2h", "double_chance", "btts", "totals", "team_totals", "h2h_h1", "spreads", "player_first_goalscorer", "goals_interval", "combo_dc_total", "result_and_total", "combo_dc_interval", "combo_h2h_interval", "to_qualify", "legacy", "first_goal", "correct_score"] as const
     if ((knownKeys as readonly string[]).includes(key)) {
       return t(`markets.${key}` as `markets.${typeof knownKeys[number]}`)
     }
     return key
   }
 
-  const LINE_IN_NAME_MARKETS = new Set(["combo_dc_total", "result_and_total"])
-
-  function formatLine(line: number, marketType?: string, selection?: string): string {
-    if (marketType !== "spreads") return String(line)
-    // The stored line is always relative to home ("1"); flip it for away ("2")
-    const effective = selection === "2" ? -line : line
-    return (effective > 0 ? "+" : "") + effective
-  }
-
   const odds = match.oddsSnapshot?.oddsData as OddsData | null
   const markets = odds
-    ? [...Object.values(odds)].sort((a, b) => (a.key === "to_qualify" ? -1 : b.key === "to_qualify" ? 1 : 0))
+    ? [...Object.values(odds)]
+        .filter((m) => m.outcomes?.length && !HIDDEN_MARKETS.has(m.key))
+        .sort((a, b) => {
+          const ia = MARKET_ORDER.indexOf(a.key)
+          const ib = MARKET_ORDER.indexOf(b.key)
+          return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib)
+        })
     : []
   const activeMarket = markets.find((m) => m.key === selectedMarket) ?? markets[0]
 
@@ -138,7 +140,7 @@ export function BettingCard({
 
   async function placeBet() {
     if (!selectedOutcome) return
-    if (selectedOutcome.price < 1.4) {
+    if (selectedOutcome.price < MIN_COEF) {
       setError(t("minCoefError"))
       return
     }
@@ -147,7 +149,7 @@ export function BettingCard({
 
     const payload = {
       matchId: match.id,
-      marketType: selectedMarket,
+      marketType: activeMarket?.key ?? selectedMarket,
       selection: selectedOutcome.name,
       line: selectedOutcome.point ?? null,
       coefficient: selectedOutcome.price,
@@ -208,26 +210,32 @@ export function BettingCard({
         bet: b,
       }))
 
-  function betSummary(bet: BetWithUser | null) {
-    if (!bet) return <span className="text-faint italic">{t("noBetYet")}</span>
-    if (bet.revealed === false) return <span className="text-fg-3 italic">{t("betPlaced")}</span>
+  // One compact cell per player: avatar · "П1" · 1.90 · result dot. Full wording on hover.
+  function BetCell({ bet, logoUrl, name, isYou, align }: { bet: BetWithUser | null; logoUrl: string | null; name: string; isYou: boolean; align: "left" | "right" }) {
+    const pick = bet && bet.revealed !== false
+      ? shortSelection(bet.marketType, { name: bet.selection, point: bet.line }, ts)
+      : null
+    const full = bet && bet.revealed !== false
+      ? `${name}: ${marketLabel(bet.marketType)} — ${describeSelection(bet.marketType, { name: bet.selection, point: bet.line }, match.homeTeam, match.awayTeam, tu)} @ ${bet.coefficient.toFixed(2)}`
+      : name
+    const dot = bet?.isWinner === true ? "bg-win" : bet?.isWinner === false ? "bg-loss" : null
     return (
-      <>
-        <span className="text-fg-3">
-          {marketLabel(bet.marketType)}: {bet.selection}
-          {bet.line != null && !LINE_IN_NAME_MARKETS.has(bet.marketType)
-            ? ` ${formatLine(bet.line, bet.marketType, bet.selection)}`
-            : ""}
+      <div title={full} className={`flex items-center gap-1.5 min-w-0 ${align === "right" ? "flex-row-reverse text-right" : ""}`}>
+        <span className={`inline-flex flex-shrink-0 rounded-md ${isYou ? "ring-2 ring-accent" : ""}`}>
+          <UserAvatar logoUrl={logoUrl} displayName={name} size={22} />
         </span>
-        <span className="text-muted font-mono">{bet.coefficient.toFixed(2)}</span>
-        {bet.isWinner === true ? (
-          <span className="text-success">{t("betWon")}</span>
-        ) : bet.isWinner === false ? (
-          <span className="text-danger">{t("betLost")}</span>
+        {!bet ? (
+          <span className="text-faint text-[11px] italic whitespace-nowrap">{t("noBetShort")}</span>
+        ) : pick === null ? (
+          <span className="text-success text-[11px] whitespace-nowrap">✓ {t("betPlaced")}</span>
         ) : (
-          <span className="text-subtle">{t("betPending")}</span>
+          <>
+            <span className={`text-xs font-medium leading-tight break-words min-w-0 ${bet.isWinner === false ? "text-subtle line-through decoration-loss/60" : "text-fg-2"}`}>{pick}</span>
+            <span className="font-mono text-xs text-muted flex-shrink-0">{bet.coefficient.toFixed(2)}</span>
+            {dot && <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${dot}`} />}
+          </>
         )}
-      </>
+      </div>
     )
   }
 
@@ -349,10 +357,9 @@ export function BettingCard({
           <span className="bg-surface-2 rounded px-2 py-0.5 text-fg-3">
             {marketLabel(currentBet.marketType)}
           </span>
-          <span className="font-medium">{currentBet.selection}</span>
-          {currentBet.line !== null && !LINE_IN_NAME_MARKETS.has(currentBet.marketType) && (
-            <span className="text-muted">({formatLine(currentBet.line, currentBet.marketType, currentBet.selection)})</span>
-          )}
+          <span className="font-medium">
+            {describeSelection(currentBet.marketType, { name: currentBet.selection, point: currentBet.line }, match.homeTeam, match.awayTeam, tu)}
+          </span>
           <span className="ml-auto text-accent font-semibold">
             {currentBet.coefficient.toFixed(2)}
           </span>
@@ -362,52 +369,44 @@ export function BettingCard({
       {/* Betting UI */}
       {canBet && (
         <div className="space-y-3">
-          {/* Market selector */}
-          <div className="flex flex-wrap gap-1.5">
-            {markets.map((m) => (
-              <button
-                key={m.key}
-                onClick={() => {
-                  setSelectedMarket(m.key)
-                  setSelectedOutcome(null)
-                }}
-                className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${
-                  selectedMarket === m.key
-                    ? "bg-yellow-400 border-yellow-400 text-black"
-                    : "border-line-2 text-muted hover:border-line-4"
-                }`}
-              >
-                {marketLabel(m.key)}
-              </button>
-            ))}
-          </div>
-
-          {/* Outcomes */}
-          {activeMarket && (
-            <div className="flex flex-wrap gap-2">
-              {activeMarket.outcomes.map((o) => {
-                const isSelected =
-                  selectedOutcome?.name === o.name && selectedOutcome?.point === o.point
+          {/* Market tabs: horizontal scroller, like a bookmaker's market bar */}
+          <div className="-mx-5 px-5 overflow-x-auto no-scrollbar">
+            <div className="flex gap-1.5 w-max">
+              {markets.map((m) => {
+                const active = activeMarket?.key === m.key
                 return (
                   <button
-                    key={`${o.name}-${o.point}`}
-                    onClick={() => setSelectedOutcome(isSelected ? null : o)}
-                    className={`flex flex-col items-center px-4 py-2 rounded-lg border transition-colors min-w-[80px] ${
-                      isSelected
-                        ? "bg-yellow-400 border-yellow-400 text-black"
-                        : "border-line-2 hover:border-line-4"
+                    key={m.key}
+                    type="button"
+                    ref={active ? centerInScroller : undefined}
+                    onClick={() => {
+                      setSelectedMarket(m.key)
+                      setSelectedOutcome(null)
+                    }}
+                    className={`text-xs font-medium whitespace-nowrap px-3 py-1.5 rounded-full border transition-colors ${
+                      active
+                        ? "bg-fg text-page border-fg"
+                        : "border-line-2 text-muted hover:text-fg-2 hover:border-line-4"
                     }`}
                   >
-                    <span className="text-xs">{o.name}</span>
-                    {o.point !== undefined && (
-                      <span className="text-xs opacity-70">
-                        {formatLine(o.point, selectedMarket, o.name)}
-                      </span>
-                    )}
-                    <span className="font-bold text-sm mt-0.5">{o.price.toFixed(2)}</span>
+                    {marketLabel(m.key)}
                   </button>
                 )
               })}
+            </div>
+          </div>
+
+          {activeMarket && (
+            <div className="rounded-xl bg-surface-2/30 border border-line p-3">
+              <MarketOutcomes
+                key={activeMarket.key}
+                marketKey={activeMarket.key}
+                outcomes={activeMarket.outcomes}
+                homeTeam={match.homeTeam}
+                awayTeam={match.awayTeam}
+                selected={selectedOutcome}
+                onSelect={setSelectedOutcome}
+              />
             </div>
           )}
 
@@ -422,8 +421,8 @@ export function BettingCard({
               {saving
                 ? t("saving")
                 : currentBet
-                ? t("updateBet", { name: selectedOutcome.name, price: selectedOutcome.price.toFixed(2) })
-                : t("placeBet", { name: selectedOutcome.name, price: selectedOutcome.price.toFixed(2) })}
+                ? t("updateBet", { name: describeSelection(activeMarket?.key ?? selectedMarket, selectedOutcome, match.homeTeam, match.awayTeam, tu), price: selectedOutcome.price.toFixed(2) })
+                : t("placeBet", { name: describeSelection(activeMarket?.key ?? selectedMarket, selectedOutcome, match.homeTeam, match.awayTeam, tu), price: selectedOutcome.price.toFixed(2) })}
             </button>
           )}
         </div>
@@ -437,58 +436,35 @@ export function BettingCard({
       )}
 
       {pairings.length > 0 ? (
-        <div className="mt-4 border-t border-line pt-3 space-y-1.5">
+        <div className="mt-4 border-t border-line pt-3 divide-y divide-line/60">
           {pairings.map((p) => {
             const isYourRow = p.contestantAId === currentUserId || p.contestantBId === currentUserId
-            const betA = betsByUserId.get(p.contestantAId) ?? null
-            const betB = betsByUserId.get(p.contestantBId) ?? null
             return (
               <div
                 key={`${p.contestantAId}-${p.contestantBId}`}
-                className={`grid grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-lg border px-3 py-2 text-xs ${
-                  isYourRow ? "border-line-2 bg-surface" : "border-line bg-surface/50"
-                }`}
+                className={`flex items-center gap-2.5 py-2 px-2 rounded-lg ${isYourRow ? "bg-accent-tint/10" : ""}`}
               >
-                <div className="flex items-center justify-end gap-1.5 flex-wrap min-w-0">
-                  {betSummary(betA)}
-                  <span className={p.contestantAId === currentUserId ? "text-accent font-semibold" : "text-fg-3"}>
-                    {p.contestantAName}
-                  </span>
-                  <UserAvatar logoUrl={p.contestantALogoUrl} displayName={p.contestantAName} size={24} />
+                <div className="flex-1 min-w-0">
+                  <BetCell bet={betsByUserId.get(p.contestantAId) ?? null} logoUrl={p.contestantALogoUrl} name={p.contestantAName} isYou={p.contestantAId === currentUserId} align="left" />
                 </div>
-                <span className="text-subtle px-1">vs</span>
-                <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                  <UserAvatar logoUrl={p.contestantBLogoUrl} displayName={p.contestantBName} size={24} />
-                  <span className={p.contestantBId === currentUserId ? "text-accent font-semibold" : "text-fg-3"}>
-                    {p.contestantBName}
-                  </span>
-                  {betSummary(betB)}
+                <span className="w-px h-4 bg-line-2 flex-none" aria-hidden />
+                <div className="flex-1 min-w-0">
+                  <BetCell bet={betsByUserId.get(p.contestantBId) ?? null} logoUrl={p.contestantBLogoUrl} name={p.contestantBName} isYou={p.contestantBId === currentUserId} align="right" />
                 </div>
               </div>
             )
           })}
         </div>
       ) : rosterRows.length > 0 ? (
-        <div className="mt-4 border-t border-line pt-3 space-y-1.5">
-          {rosterRows.map((row) => {
-            const isYou = row.userId === currentUserId
-            return (
-              <div
-                key={row.userId}
-                className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs flex-wrap ${
-                  isYou ? "border-line-2 bg-surface" : "border-line bg-surface/50"
-                }`}
-              >
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <UserAvatar logoUrl={row.logoUrl} displayName={row.displayName} size={24} />
-                  <span className={isYou ? "text-accent font-semibold" : "text-fg-3"}>
-                    {row.displayName}
-                  </span>
-                </div>
-                <div className="flex items-center gap-3">{betSummary(row.bet)}</div>
+        <div className="mt-4 border-t border-line pt-3 divide-y divide-line/60">
+          {rosterRows.map((row) => (
+            <div key={row.userId} className="py-2 flex items-center gap-3">
+              <span className={`text-xs w-24 truncate ${row.userId === currentUserId ? "text-accent font-semibold" : "text-fg-3"}`}>{row.displayName}</span>
+              <div className="flex-1 min-w-0">
+                <BetCell bet={row.bet} logoUrl={row.logoUrl} name={row.displayName} isYou={row.userId === currentUserId} align="left" />
               </div>
-            )
-          })}
+            </div>
+          ))}
         </div>
       ) : null}
     </div>

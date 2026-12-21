@@ -1,5 +1,6 @@
 import { db } from "@/lib/db"
 import { excludeTestRoundsWhere } from "@/lib/test-round-filter"
+import { computeStreaks, sortChronologically } from "@/lib/matchup-model"
 
 export interface PlayerBet {
   marketType: string
@@ -40,6 +41,8 @@ export interface PlayerStats {
   favoriteMarket: MarketBreakdown | null
   bestMarket: MarketWinRate | null
   avgExpressCoefficient: number | null
+  /** Plain average odds of the player's bets (legacy fixed-1.0 bets excluded). */
+  avgCoefficient: number | null
   biggestWin: BiggestWin | null
   roundsPlayed: number
   memberSince: Date | null
@@ -49,29 +52,12 @@ export interface PlayerStats {
 // avoids a single lucky pick on a rarely-used market looking like a specialty.
 const MIN_MARKET_SAMPLE = 3
 
-function computeStreaks(chronological: { isWinner: boolean | null }[]): { current: number; best: number } {
-  let run = 0
-  let runIsWin: boolean | null = null
-  let best = 0
-  for (const bet of chronological) {
-    if (bet.isWinner === null) continue
-    if (bet.isWinner === runIsWin) {
-      run++
-    } else {
-      run = 1
-      runIsWin = bet.isWinner
-    }
-    if (runIsWin === true) best = Math.max(best, run)
-  }
-  const current = runIsWin === true ? run : runIsWin === false ? -run : 0
-  return { current, best }
-}
-
+// `seasonId === undefined` means all time; `null` is the legacy "current" bucket (rounds without a season).
 export async function getPlayerStats(userId: string, seasonId?: string | null): Promise<PlayerStats> {
-  const bets = await db.bet.findMany({
+  const unsorted = await db.bet.findMany({
     where: {
       userId,
-      round: seasonId ? { ...excludeTestRoundsWhere, seasonId } : excludeTestRoundsWhere,
+      round: seasonId !== undefined ? { ...excludeTestRoundsWhere, seasonId } : excludeTestRoundsWhere,
     },
     select: {
       marketType: true,
@@ -80,10 +66,13 @@ export async function getPlayerStats(userId: string, seasonId?: string | null): 
       isWinner: true,
       roundId: true,
       createdAt: true,
+      matchId: true,
       match: { select: { startTime: true, homeTeam: true, awayTeam: true } },
     },
-    orderBy: { match: { startTime: "asc" } },
   })
+  // Stable chronological order: simultaneous kick-offs used to come back in arbitrary
+  // order, so the same streak could read 15 in one view and 16 in another.
+  const bets = sortChronologically(unsorted.map((b) => ({ ...b, startTime: b.match.startTime })))
 
   const totalBets = bets.length
   const settled = bets.filter((b) => b.isWinner !== null)
@@ -135,6 +124,9 @@ export async function getPlayerStats(userId: string, seasonId?: string | null): 
     ? roundExpresses.reduce((sum, v) => sum + v, 0) / roundExpresses.length
     : null
 
+  const realOdds = bets.filter((b) => b.marketType !== "legacy" && b.coefficient > 1)
+  const avgCoefficient = realOdds.length > 0 ? realOdds.reduce((sum, b) => sum + b.coefficient, 0) / realOdds.length : null
+
   const biggestWinBet = bets
     .filter((b) => b.isWinner === true)
     .sort((a, b) => b.coefficient - a.coefficient)[0]
@@ -167,6 +159,7 @@ export async function getPlayerStats(userId: string, seasonId?: string | null): 
     favoriteMarket,
     bestMarket,
     avgExpressCoefficient,
+    avgCoefficient,
     biggestWin,
     roundsPlayed,
     memberSince,

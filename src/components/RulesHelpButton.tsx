@@ -13,9 +13,23 @@ interface Stat {
   label: string
 }
 
+export const OPEN_RULES_EVENT = "paritrach:open-rules"
+
+/** Opens the rules dialog from anywhere (e.g. the user menu). */
+export function openRules() {
+  window.dispatchEvent(new Event(OPEN_RULES_EVENT))
+}
+
+// The rules dialog. Mounted once in the app layout; opened via openRules().
 export function RulesHelpButton() {
   const t = useTranslations("rules")
   const [open, setOpen] = useState(false)
+
+  useEffect(() => {
+    const onOpen = () => setOpen(true)
+    window.addEventListener(OPEN_RULES_EVENT, onOpen)
+    return () => window.removeEventListener(OPEN_RULES_EVENT, onOpen)
+  }, [])
 
   useEffect(() => {
     if (!open) return
@@ -41,14 +55,6 @@ export function RulesHelpButton() {
 
   return (
     <>
-      <button
-        onClick={() => setOpen(true)}
-        aria-label={t("buttonLabel")}
-        className="fixed bottom-5 right-5 z-40 w-12 h-12 rounded-full bg-yellow-400 hover:bg-yellow-300 text-black text-xl font-bold shadow-lg shadow-black/50 flex items-center justify-center transition-colors"
-      >
-        ?
-      </button>
-
       {open && (
         <div
           className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"

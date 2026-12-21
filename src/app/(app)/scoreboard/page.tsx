@@ -10,6 +10,8 @@ import { settleRound } from "@/lib/settle-round"
 import { resolveCurrentSeason } from "@/lib/current-season"
 import { computeH2HStandings } from "@/lib/h2h-scoring"
 import { compareStats, computeStats } from "@/lib/cup"
+import { FormStrip } from "@/components/Form"
+import { getAllMeetings, meetingsFor } from "@/lib/matchup-data"
 
 export default async function ScoreboardPage({
   searchParams,
@@ -58,6 +60,20 @@ export default async function ScoreboardPage({
           [...(await computeH2HStandings(seasonId))].map(([id, v]) => [id, { points: v.points, coefScore: v.coefSum }])
         )
       : computeStats(allBets)
+
+  // Movement since the last finished round and recent form (H2H seasons only).
+  const [previousMap, allMeetings] = isH2H && seasonId
+    ? await Promise.all([computeH2HStandings(seasonId, { excludeLatest: true }), getAllMeetings()])
+    : [null, null]
+  const previousRank = new Map<string, number>()
+  if (previousMap) {
+    filteredUsers
+      .map((u) => ({ userId: u.id, username: u.username, points: previousMap.get(u.id)?.points ?? 0, coefScore: previousMap.get(u.id)?.coefSum ?? 0 }))
+      .sort(compareStats)
+      .forEach((r, i) => previousRank.set(r.userId, i + 1))
+  }
+  const formOf = (userId: string) =>
+    allMeetings && seasonId ? meetingsFor(allMeetings, userId, { seasonId }).slice(0, 5).map((m) => m.result).reverse() : []
 
   const rows = filteredUsers
     .map((u) => {
@@ -109,11 +125,11 @@ export default async function ScoreboardPage({
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-muted border-b border-line">
-                <th className="pb-3 pr-3 w-10">{t("rank")}</th>
-                <th className="pb-3 pr-4">{t("player")}</th>
-                <th className="pb-3 pr-4 text-right">{t("rounds")}</th>
-                <th className="pb-3 pr-4 text-right">{t("points")}</th>
-                <th className="pb-3 text-right">{t("coefSum")}</th>
+                <th className="pb-3 pr-2 w-10 font-normal text-xs">{t("rank")}</th>
+                <th className="pb-3 pr-2 font-normal text-xs">{t("player")}</th>
+                {isH2H && <th className="pb-3 pr-3 font-normal text-xs text-center">{t("form")}</th>}
+                <th className="pb-3 pr-3 text-right font-normal text-xs">{t("points")}</th>
+                <th className="pb-3 text-right font-normal text-xs">{t("coefShort")}</th>
               </tr>
             </thead>
             <tbody>
@@ -124,16 +140,29 @@ export default async function ScoreboardPage({
                     row.id === session.user.id ? "text-accent" : ""
                   }`}
                 >
-                  <td className="py-3 pr-3 font-mono text-subtle">{i + 1}</td>
-                  <td className="py-3 pr-4">
-                    <Link href={`/players/${row.id}`} className="flex items-center gap-2.5 group w-fit">
-                      <UserAvatar logoUrl={row.logoUrl} displayName={row.displayName} size={40} />
-                      <span className="font-medium group-hover:text-accent transition-colors">{row.displayName}</span>
+                  <td className="py-2.5 pr-2">
+                    <span className="flex flex-col items-start leading-none">
+                      <span className="font-mono text-subtle">{i + 1}</span>
+                      <Movement before={previousRank.get(row.id)} now={i + 1} />
+                    </span>
+                  </td>
+                  <td className="py-2.5 pr-2 max-w-0 w-full">
+                    <Link href={`/players/${row.id}`} className="flex items-center gap-2.5 group min-w-0">
+                      <UserAvatar logoUrl={row.logoUrl} displayName={row.displayName} size={32} />
+                      <span className="font-medium truncate group-hover:text-accent transition-colors">
+                        {/* Phones: surname only, so the row stays one line next to the form column. */}
+                        <span className="sm:hidden">{row.displayName.trim().split(/\s+/).at(-1)}</span>
+                        <span className="hidden sm:inline">{row.displayName}</span>
+                      </span>
                     </Link>
                   </td>
-                  <td className="py-3 pr-4 text-right text-muted">{row.rounds}</td>
-                  <td className="py-3 pr-4 text-right font-bold">{row.points}</td>
-                  <td className="py-3 text-right text-muted">{row.coefScore.toFixed(2)}</td>
+                  {isH2H && (
+                    <td className="py-2.5 pr-3">
+                      <span className="flex justify-center"><FormStrip results={formOf(row.id)} size={14} /></span>
+                    </td>
+                  )}
+                  <td className="py-2.5 pr-3 text-right font-bold font-mono">{row.points}</td>
+                  <td className="py-2.5 text-right text-muted font-mono text-xs">{row.coefScore.toFixed(1)}</td>
                 </tr>
               ))}
             </tbody>
@@ -141,5 +170,17 @@ export default async function ScoreboardPage({
         </div>
       )}
     </div>
+  )
+}
+
+// ▲2 / ▼1 next to the place: change since before the last finished round.
+function Movement({ before, now }: { before: number | undefined; now: number }) {
+  if (!before || before === now) return <span className="text-[9px] text-faint mt-1">–</span>
+  const up = before > now
+  return (
+    <span className={`text-[10px] font-mono mt-1 ${up ? "text-win" : "text-loss"}`}>
+      {up ? "▲" : "▼"}
+      {Math.abs(before - now)}
+    </span>
   )
 }

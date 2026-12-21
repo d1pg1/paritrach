@@ -1,0 +1,139 @@
+import {
+  FORM_WINDOW,
+  blendWithMeetings,
+  compareDistributions,
+  pickProbability,
+  poissonBinomial,
+  skillRate,
+  teamAdjustedRate,
+  toPercentages,
+  type Outcome,
+  type PickState,
+} from "@/lib/matchup-model"
+import { meetingsFor, record, tally, teamRecord, type HistoryBet, type Meeting } from "@/lib/matchup-data"
+import { liveBetProbability, type Lambdas, type LiveState } from "@/lib/live-odds"
+
+export interface OutlookMatch {
+  id: string
+  homeTeam: string
+  awayTeam: string
+  startTime: Date
+  status: string
+  bets: { userId: string; coefficient: number; isWinner: boolean | null; marketType?: string; selection?: string; line?: number | null }[]
+  /** In-play state; when present, visible bets are priced from the live score. */
+  live?: { state: LiveState; lambdas: Lambdas } | null
+}
+
+export interface PlayerProfile {
+  allTime: { wins: number; settled: number }
+  season: { wins: number; settled: number }
+  recent: { wins: number; settled: number }
+  skill: number
+}
+
+export interface MatchOutlook {
+  matchId: string
+  homeTeam: string
+  awayTeam: string
+  a: { p: number; state: PickState["kind"]; home: { wins: number; settled: number }; away: { wins: number; settled: number } }
+  b: { p: number; state: PickState["kind"]; home: { wins: number; settled: number }; away: { wins: number; settled: number } }
+}
+
+export interface PairOutlook {
+  percent: Outcome
+  raw: Outcome
+  /** Some of the round's picks are already known (started/finished) — chances no longer pre-round. */
+  live: boolean
+  /** A match of the round is being played right now. */
+  inPlay: boolean
+  expectedA: number
+  expectedB: number
+  matches: MatchOutlook[]
+  profileA: PlayerProfile
+  profileB: PlayerProfile
+  meetings: { wins: number; draws: number; losses: number }
+}
+
+function profileFor(userId: string, allBets: HistoryBet[], seasonId: string | null, leagueRate: number): PlayerProfile {
+  const mine = allBets.filter((b) => b.userId === userId)
+  const allTime = record(mine)
+  const season = record(seasonId ? mine.filter((b) => b.seasonId === seasonId) : [])
+  const recent = record(mine.slice(-FORM_WINDOW))
+  return { allTime, season, recent, skill: skillRate({ leagueRate, allTime, season, recent }) }
+}
+
+function stateFor(match: OutlookMatch, userId: string, now: Date): PickState {
+  const bet = match.bets.find((x) => x.userId === userId)
+  const started = now >= match.startTime
+  if (bet && bet.isWinner !== null) return { kind: "settled", won: bet.isWinner }
+  if (!started) return { kind: "unknown" }
+  if (!bet) return { kind: "missed" }
+  let liveP: number | null = null
+  if (match.live && bet.marketType && bet.selection !== undefined) {
+    liveP = liveBetProbability(
+      { marketType: bet.marketType, selection: bet.selection, line: bet.line ?? null, coefficient: bet.coefficient },
+      match.live.state,
+      match.live.lambdas
+    )
+  }
+  return { kind: "visible", coefficient: bet.coefficient, liveP }
+}
+
+export function computePairOutlook(params: {
+  aId: string
+  bId: string
+  matches: OutlookMatch[]
+  allBets: HistoryBet[]
+  allMeetings: Meeting[]
+  seasonId: string | null
+  /** Bets from the round itself are excluded from the skill estimate so a settled pick isn't counted twice. */
+  roundMatchIds: Set<string>
+  now?: Date
+}): PairOutlook {
+  const now = params.now ?? new Date()
+  const history = params.allBets.filter((b) => !params.roundMatchIds.has(b.matchId))
+  const league = record(history)
+  const leagueRate = league.settled > 0 ? league.wins / league.settled : 0.5
+
+  const profileA = profileFor(params.aId, history, params.seasonId, leagueRate)
+  const profileB = profileFor(params.bId, history, params.seasonId, leagueRate)
+  const betsA = history.filter((b) => b.userId === params.aId)
+  const betsB = history.filter((b) => b.userId === params.bId)
+
+  const matches: MatchOutlook[] = params.matches.map((m) => {
+    const side = (userId: string, bets: HistoryBet[], skill: number) => {
+      const home = teamRecord(bets, m.homeTeam)
+      const away = teamRecord(bets, m.awayTeam)
+      const state = stateFor(m, userId, now)
+      return { p: pickProbability(state, teamAdjustedRate(skill, home, away)), state: state.kind, home, away }
+    }
+    return {
+      matchId: m.id,
+      homeTeam: m.homeTeam,
+      awayTeam: m.awayTeam,
+      a: side(params.aId, betsA, profileA.skill),
+      b: side(params.bId, betsB, profileB.skill),
+    }
+  })
+
+  const live = matches.some((m) => m.a.state !== "unknown" || m.b.state !== "unknown")
+  const model = compareDistributions(
+    poissonBinomial(matches.map((m) => m.a.p)),
+    poissonBinomial(matches.map((m) => m.b.p))
+  )
+  const meetings = tally(meetingsFor(params.allMeetings, params.aId, { opponentId: params.bId }))
+  const raw = live ? model : blendWithMeetings(model, meetings)
+
+  return {
+    percent: toPercentages(raw),
+    raw,
+    live,
+    inPlay: params.matches.some((m) => m.live && !m.live.state.finished),
+    expectedA: matches.reduce((s, m) => s + m.a.p, 0),
+    expectedB: matches.reduce((s, m) => s + m.b.p, 0),
+    matches,
+    profileA,
+    profileB,
+    meetings,
+  }
+}

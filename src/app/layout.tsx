@@ -1,16 +1,23 @@
-import type { Metadata } from "next"
-import { Geist } from "next/font/google"
+import type { Metadata, Viewport } from "next"
+import { Onest, Unbounded, JetBrains_Mono } from "next/font/google"
 import { NextIntlClientProvider } from "next-intl"
 import { getLocale, getMessages } from "next-intl/server"
 import { cookies } from "next/headers"
 import "./globals.css"
 
-const geist = Geist({ variable: "--font-geist-sans", subsets: ["latin", "cyrillic"] })
+const body = Onest({ variable: "--font-body", subsets: ["latin", "cyrillic"] })
+const heading = Unbounded({ variable: "--font-heading", subsets: ["latin", "cyrillic"], weight: ["500", "700", "800"] })
+const numeric = JetBrains_Mono({ variable: "--font-numeric", subsets: ["latin", "cyrillic"], weight: ["500", "700"] })
 
 export const metadata: Metadata = {
   title: "PariTrach",
   description: "Friendly World Cup betting — no real money",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { capable: true, title: "PariTrach", statusBarStyle: "black" },
+  icons: { apple: "/apple-icon.png", icon: "/icon-192.png" },
 }
+
+export const viewport: Viewport = { themeColor: "#000000", width: "device-width", initialScale: 1, viewportFit: "cover" }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const locale = await getLocale()
@@ -18,7 +25,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const theme = (await cookies()).get("THEME")?.value === "light" ? "light" : "dark"
 
   return (
-    <html lang={locale} data-theme={theme} className={`${geist.variable} h-full antialiased`}>
+    <html lang={locale} data-theme={theme} className={`${body.variable} ${heading.variable} ${numeric.variable} h-full antialiased`}>
       <body className="min-h-full bg-page text-fg flex flex-col">
         <NextIntlClientProvider locale={locale} messages={messages}>
           {children}

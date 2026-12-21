@@ -6,7 +6,9 @@
     "signOut": "Wyloguj",
     "lightTheme": "Jasny motyw",
     "darkTheme": "Ciemny motyw",
-    "cup": "Puchar"
+    "cup": "Puchar",
+    "language": "Język",
+    "rules": "Zasady"
   },
   "login": {
     "subtitle": "Mistrzostwa Świata 2026 — przyjacielskie zakłady",
@@ -25,7 +27,17 @@
       "BETTING": "Zakłady otwarte",
       "CLOSED": "Zamknięte",
       "RESULTS": "Wyniki"
-    }
+    },
+    "placeBets": "Typy {placed}/{total}",
+    "vs": "vs",
+    "myPicks": "Moje typy",
+    "finished": "Rozegrane kolejki",
+    "liveNow": "Trwa mecz",
+    "nextMatch": "następny mecz {time}",
+    "soFar": "na razie",
+    "currentScore": "Aktualny wynik",
+    "showAllFinished": "Pokaż wszystkie ({count})",
+    "collapseFinished": "Zwiń"
   },
   "round": {
     "bettingOpen": "Postaw jeden zakład na mecz przed jego rozpoczęciem.",
@@ -52,7 +64,9 @@
       "combo_dc_interval": "Podwójna szansa i Przedział",
       "combo_h2h_interval": "Wynik i Przedział",
       "to_qualify": "Awans dalej",
-      "legacy": "Archiwalne"
+      "legacy": "Archiwalne",
+      "first_goal": "Pierwszy gol",
+      "correct_score": "Dokładny wynik"
     },
     "won": "+1 pkt (+{coef} wsp)",
     "lost": "Przegrana",
@@ -67,7 +81,41 @@
     "betLost": "Przegrana",
     "betPending": "—",
     "noBetYet": "Brak zakładu",
-    "betPlaced": "Zakład postawiony"
+    "betPlaced": "Zakład postawiony",
+    "ui": {
+      "draw": "Remis",
+      "noGoal": "Bez gola",
+      "orDraw": "{team} lub remis",
+      "noDraw": "Bez remisu",
+      "yes": "Tak",
+      "no": "Nie",
+      "over": "Powyżej",
+      "under": "Poniżej",
+      "line": "Linia",
+      "handicap": "Handicap",
+      "goalsRange": "{range} gole",
+      "allLines": "Więcej linii ({count})",
+      "fewerLines": "Tylko główne",
+      "goals": "gole",
+      "teamGoals": "{team}: gole"
+    },
+    "short": {
+      "w1": "1",
+      "x": "X",
+      "w2": "2",
+      "over": "Pow.",
+      "under": "Pon.",
+      "hcp": "H{n}",
+      "btts": "BTTS",
+      "yes": "tak",
+      "no": "nie",
+      "goals": "Gole",
+      "h1": "1P",
+      "firstGoal": "1. gol",
+      "noGoal": "Bez gola",
+      "qualify": "Awans"
+    },
+    "noBetShort": "Brak typu"
   },
   "scoreboard": {
     "title": "Tabela",
@@ -77,7 +125,9 @@
     "rounds": "Rundy",
     "points": "Punkty",
     "coefSum": "Suma wsp",
-    "champion": "Mistrz ligi"
+    "champion": "Mistrz ligi",
+    "form": "Forma",
+    "coefShort": "Kurs"
   },
   "admin": {
     "title": "Rundy",
@@ -132,7 +182,9 @@
     "createRoundError": "Nie udało się utworzyć kolejki"
   },
   "seasons": {
-    "current": "Bieżący sezon"
+    "current": "Bieżący sezon",
+    "label": "Sezon",
+    "now": "teraz"
   },
   "rules": {
     "buttonLabel": "Zasady",
@@ -289,14 +341,24 @@
       "bestMarket": "Najlepszy rynek",
       "betCount": "{count, plural, one {# zakład} few {# zakłady} many {# zakładów} other {# zakładu}}",
       "noData": "Za mało danych",
-      "biggestWin": "Największa wygrana"
+      "biggestWin": "Największa wygrana",
+      "place": "Miejsce",
+      "placeValue": "{rank} z {of}",
+      "points": "{count, plural, one {# pkt} other {# pkt}}",
+      "biggestOdds": "Najwyższy trafiony kurs",
+      "avgCoef": "Średni kurs",
+      "avgCoefSub": "ze wszystkich typów"
     },
     "headToHead": {
       "title": "Bezpośrednie starcia",
       "empty": "Brak dotychczasowych bezpośrednich starć.",
       "record": "{wins}-{draws}-{losses}"
     },
-    "overall": "Ogółem"
+    "overall": "Ogółem",
+    "form": "Forma",
+    "results": "Ostatnie kolejki",
+    "allRounds": "Wszystkie kolejki sezonu ({count})",
+    "collapse": "Zwiń"
   },
   "adminUsers": {
     "title": "Użytkownicy",
@@ -359,5 +421,90 @@
     "drawTooFew": "Puchar wymaga co najmniej 2 uczestników.",
     "yourOpponent": "Twój rywal:",
     "youAreOut": "Odpadłeś z pucharu. Nadal możesz obstawiać, ale wyniki nie wpływają na puchar."
+  },
+  "form": {
+    "short": {
+      "W": "Z",
+      "D": "R",
+      "L": "P"
+    },
+    "long": {
+      "W": "Zwycięstwo",
+      "D": "Remis",
+      "L": "Porażka"
+    }
+  },
+  "matchup": {
+    "correctOf": "trafione z {count}",
+    "chances": "Szanse na wygranie kolejki",
+    "live": "live",
+    "winOf": "Wygrywa {name}",
+    "draw": "Remis",
+    "expected": "Oczekiwane trafienia: {a} vs {b}",
+    "seasonHitRate": "trafność w sezonie",
+    "recentHitRate": "ostatnie {count} typów",
+    "allTimeHitRate": "trafność od początku",
+    "h2hWins": "wygrane H2H",
+    "last10": "10 ostatnich typów",
+    "howTitle": "Jak to liczymy?",
+    "howBody": "Dla każdego meczu kolejki szacujemy szansę, że gracz trafi: jego skuteczność od początku, w sezonie i w ostatnich 15 typach (wygładzona, żeby 3 szczęśliwe typy nie dawały 100%), skorygowana o historię typów na te konkretne kluby. Gdy mecz się zaczyna i typ jest widoczny, większą wagę dostaje kurs bukmachera, a rozliczony typ to po prostu 1 albo 0. Potem łączymy wszystkie możliwe wyniki kolejki w szanse na wygraną, remis i porażkę. Przed startem kolejki trochę liczą się wcześniejsze mecze bezpośrednie.",
+    "byMatch": "Mecze",
+    "clubNote": "Pod każdym graczem: ile jego typów na mecze tego klubu weszło od początku. „3 z 5” = trafione 3 razy na 5.",
+    "meetings": "Mecze bezpośrednie",
+    "noMeetings": "Jeszcze się nie spotkali.",
+    "draws": "remisy",
+    "lastRounds": "Forma · {name}",
+    "noBet": "brak typu",
+    "final": {
+      "W": "wygrywa {a}",
+      "D": "remis",
+      "L": "wygrywa {b}"
+    },
+    "compare": "Porównanie",
+    "last5": "5 ostatnich typów",
+    "pickChance": "szansa trafienia",
+    "winsOf": "wygrane · {name}",
+    "winnerIs": "wygrywa {name}",
+    "formOf": "Forma ·",
+    "vsName": "vs {name}",
+    "clubShort": "{wins} z {total}",
+    "pickWon": "trafione",
+    "pickLost": "nietrafione"
+  },
+  "facts": {
+    "streakRecordBroken": "{name}: {count} trafień z rzędu — nowy rekord ligi (poprzedni: {holder}, {record}, {season}).",
+    "streakRecordTied": "{name}: {count} trafień z rzędu, wyrównany rekord ligi ({holder}, {season}). Jeszcze jedno i jest nowy.",
+    "streakRecordChase": "{name}: {count} trafień z rzędu. Rekord ligi to {record} ({holder}) — brakuje {left}.",
+    "streakHot": "{name} w formie: {count} trafień z rzędu.",
+    "coldStreak": "{name} nie trafia od {count} typów — czas się odkuć.",
+    "h2hUnbeaten": "{name} nie przegrywa w H2H od {count} kolejek.",
+    "h2hDominance": "{winner} vs {loser}: ostatnie {count} spotkań z rzędu dla {winner}.",
+    "streakRecordExtends": "{name} wydłuża rekordową serię ligi: już {count} trafień z rzędu.",
+    "h2hWinless": "{name} bez wygranej w H2H od {count, plural, one {# kolejki} other {# kolejek}}.",
+    "pairNeverWon": "{winner} vs {loser}: {count, plural, one {# spotkanie} few {# spotkania} many {# spotkań} other {# spotkania}} i wszystkie wygrane — {winner}.",
+    "revenge": "Rewanż! Ostatnio {winner} — {loser} {score}.",
+    "topClash": "Hit na szczycie tabeli: {a} ({ra}.) vs {b} ({rb}.)."
+  },
+  "install": {
+    "menu": "Zainstaluj aplikację",
+    "button": "Zainstaluj",
+    "bannerTitle": "PariTrach na telefon",
+    "bannerText": "Otwiera się jak aplikacja",
+    "title": "PariTrach jako aplikacja",
+    "after": "Na ekranie pojawi się ikona PT: kolejki, typy i tabela jednym dotknięciem.",
+    "ios": [
+      "Na dole Safari stuknij „Udostępnij” (albo najpierw •••)",
+      "Wybierz „Do ekranu początkowego”",
+      "Stuknij „Dodaj”"
+    ],
+    "android": [
+      "Otwórz menu ⋮ w przeglądarce",
+      "Wybierz „Zainstaluj aplikację” lub „Dodaj do ekranu głównego”",
+      "Potwierdź"
+    ],
+    "inapp": "Z Telegrama, Instagrama i podobnych aplikacji nie da się zainstalować. Otwórz link w Safari lub Chrome (menu ⋮ lub ••• → „Otwórz w przeglądarce”) i stuknij przycisk tam.",
+    "other": "Otwórz PariTrach na telefonie w Safari lub Chrome, aby zobaczyć przycisk instalacji.",
+    "done": "Jasne",
+    "close": "Zamknij"
   }
 }

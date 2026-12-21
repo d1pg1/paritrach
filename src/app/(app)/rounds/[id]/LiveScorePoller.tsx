@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from "react"
 import { useTranslations } from "next-intl"
 import { BettingCard } from "./BettingCard"
-import { H2HScoreline, type H2HPairingData } from "./H2HScoreline"
+import type { ColorId } from "@/lib/player-colors"
+import { H2HScoreline, type H2HPairingData, type PairChances } from "./H2HScoreline"
 
 interface GoalEvent {
   minute: number
@@ -38,19 +39,28 @@ interface SharedProps {
   pairings: H2HPairingData[]
 }
 
+export interface RoundFact {
+  icon: string
+  text: string
+}
+
 interface Props {
   roundId: string
   entries: MatchEntry[]
   shared: SharedProps
   initialH2H: H2HPairingData[]
+  chances?: PairChances
+  colors?: Record<string, ColorId>
+  facts?: RoundFact[]
 }
 
 const POLL_INTERVAL = 30_000
 
-export function LiveScorePoller({ roundId, entries, shared, initialH2H }: Props) {
+export function LiveScorePoller({ roundId, entries, shared, initialH2H, chances, facts, colors }: Props) {
   const t = useTranslations("round")
   const [liveScores, setLiveScores] = useState<Record<string, LiveScore>>({})
   const [h2h, setH2h] = useState<H2HPairingData[]>(initialH2H)
+  const [liveChances, setLiveChances] = useState<PairChances | undefined>(chances)
   const [bettedMatchIds, setBettedMatchIds] = useState<Set<string>>(
     () => new Set(entries.filter((e) => e.existingBet).map((e) => e.match.id))
   )
@@ -103,9 +113,10 @@ export function LiveScorePoller({ roundId, entries, shared, initialH2H }: Props)
       try {
         const res = await fetch(`/api/rounds/${roundId}/live-scores`)
         if (!res.ok || cancelled) return
-        const data: { scores: LiveScore[]; h2h: H2HPairingData[] } = await res.json()
+        const data: { scores: LiveScore[]; h2h: H2HPairingData[]; chances?: PairChances } = await res.json()
         setLiveScores(Object.fromEntries(data.scores.map((s) => [s.matchId, s])))
         setH2h(data.h2h)
+        if (data.chances && Object.keys(data.chances).length > 0) setLiveChances(data.chances)
       } catch {
         // silent — stale scores are fine
       }
@@ -121,7 +132,7 @@ export function LiveScorePoller({ roundId, entries, shared, initialH2H }: Props)
 
   return (
     <div className="space-y-4">
-      <H2HScoreline pairings={h2h} viewerId={shared.currentUserId} />
+      <H2HScoreline pairings={h2h} viewerId={shared.currentUserId} roundId={roundId} chances={liveChances} colors={colors} />
       {showProgress && (
         <div
           className={`flex items-center justify-between rounded-lg border px-4 py-2.5 text-sm ${
@@ -158,6 +169,16 @@ export function LiveScorePoller({ roundId, entries, shared, initialH2H }: Props)
           {...shared}
         />
       ))}
+      {facts && facts.length > 0 && (
+        <div className="space-y-1.5 pt-2">
+          {facts.map((f, i) => (
+            <div key={i} className="flex gap-2.5 rounded-xl border border-accent-3/40 bg-accent-tint/15 px-3.5 py-2.5 text-sm text-fg-2">
+              <span aria-hidden>{f.icon}</span>
+              <span>{f.text}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

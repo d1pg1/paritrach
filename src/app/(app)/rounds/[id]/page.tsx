@@ -6,11 +6,16 @@ import { after } from "next/server"
 import { LiveScorePoller } from "./LiveScorePoller"
 import { settleRound } from "@/lib/settle-round"
 import { getTeamLogoMap } from "@/lib/team-logo-resolver"
-import { buildRoundH2HPairings } from "@/lib/h2h-scoring"
+import { buildRoundH2HPairings, computeH2HStandings } from "@/lib/h2h-scoring"
 import { isKnockoutRound } from "@/lib/cup"
 import { loadCup, toCupView } from "@/lib/cup-data"
 import { CompetitionBadge } from "@/components/cup/CompetitionBadge"
 import { KnockoutTieBlock } from "./KnockoutTieBlock"
+import { getAllMeetings, getAllSettledBets } from "@/lib/matchup-data"
+import { computeRoundChances } from "@/lib/round-chances"
+import { getPlayerColors } from "@/lib/player-colors-server"
+import { buildRoundFacts } from "@/lib/round-facts"
+import { pairKey, type PairChances } from "@/lib/pair-key"
 
 interface MatchRow {
   id: string
@@ -111,6 +116,43 @@ export default async function RoundPage({ params }: { params: Promise<{ id: stri
   ])
   const h2h = buildRoundH2HPairings(round, round.matches.flatMap((m) => m.bets))
 
+  // Win chances per pairing + storyline facts (H2H rounds only).
+  const chances: PairChances = {}
+  const colors = await getPlayerColors()
+  let facts: { icon: string; text: string }[] = []
+  if (h2h.length > 0) {
+    const [allBets, allMeetings, users] = await Promise.all([
+      getAllSettledBets(),
+      getAllMeetings(),
+      db.user.findMany({ select: { id: true, username: true, nickname: true } }),
+    ])
+    // Chances only make sense while the round can still change.
+    if (round.status !== "RESULTS") {
+      Object.assign(
+        chances,
+        await computeRoundChances(round.id, round.seasonId, h2h.map((p) => [p.contestantAId, p.contestantBId]))
+      )
+    }
+    const names = new Map(users.map((u) => [u.id, u.nickname ?? u.username]))
+    const tf = await getTranslations("facts")
+    // Storyline facts are a preview of the round, so only for rounds still in play.
+    const standings = round.status !== "RESULTS" && round.seasonId ? await computeH2HStandings(round.seasonId) : null
+    const ranks = new Map(
+      [...(standings ?? new Map()).entries()]
+        .sort((x, y) => y[1].points - x[1].points || y[1].coefSum - x[1].coefSum)
+        .map(([uid], i) => [uid, i + 1] as [string, number])
+    )
+    facts = round.status === "RESULTS" ? [] : buildRoundFacts({
+      contestantIds: h2h.flatMap((p) => [p.contestantAId, p.contestantBId]),
+      pairings: h2h.map((p) => [p.contestantAId, p.contestantBId]),
+      nameOf: (id) => names.get(id) ?? "?",
+      allBets,
+      allMeetings,
+      roundId: round.id,
+      rankOf: (uid) => ranks.get(uid) ?? null,
+    }).map((f) => ({ icon: f.icon, text: tf(f.key, f.values) }))
+  }
+
   const participants = contestants.map((c) => ({
     userId: c.userId,
     username: c.user.username,
@@ -165,6 +207,9 @@ export default async function RoundPage({ params }: { params: Promise<{ id: stri
             }
           })}
           initialH2H={h2h}
+          chances={chances}
+          colors={colors}
+          facts={facts}
           shared={{
             currentUserId: session.user.id,
             currentUsername: session.user.name ?? "",

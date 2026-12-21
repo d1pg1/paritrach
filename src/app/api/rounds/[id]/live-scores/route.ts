@@ -4,6 +4,7 @@ import { db } from "@/lib/db"
 import { fetchResultsByDate, findEspnEventForMatch, parseScores, competitionToEspnSlugs } from "@/lib/apis/espn"
 import { handleGoalDetected } from "@/lib/goal-detection"
 import { getRoundH2HPairings } from "@/lib/h2h-scoring"
+import { computeRoundChances, type LiveOverride } from "@/lib/round-chances"
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await auth()
@@ -32,7 +33,12 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     },
   })
 
-  if (matches.length === 0) return NextResponse.json({ scores: [], h2h })
+  const round = await db.round.findUnique({ where: { id }, select: { seasonId: true, status: true } })
+  const pairs = h2h.map((p) => [p.contestantAId, p.contestantBId] as [string, string])
+  const chancesFor = async (overrides?: Map<string, LiveOverride>) =>
+    round?.status === "RESULTS" ? {} : computeRoundChances(id, round?.seasonId ?? null, pairs, overrides).catch(() => ({}))
+
+  if (matches.length === 0) return NextResponse.json({ scores: [], h2h, chances: await chancesFor() })
 
   const dateSlugPairs = [
     ...new Map(
@@ -92,5 +98,14 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     }]
   })
 
-  return NextResponse.json({ scores: results, h2h })
+  const overrides = new Map<string, LiveOverride>()
+  for (const match of matches) {
+    const event = findEspnEventForMatch(allEvents, match.homeTeam, match.awayTeam)
+    if (!event) continue
+    const { homeScore, awayScore, completed } = parseScores(event)
+    const status = event.status as { type: { name: string }; displayClock?: string }
+    overrides.set(match.id, { homeScore, awayScore, completed, statusName: status.type.name, displayClock: status.displayClock ?? null })
+  }
+
+  return NextResponse.json({ scores: results, h2h, chances: await chancesFor(overrides) })
 }

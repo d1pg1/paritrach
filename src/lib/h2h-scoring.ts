@@ -43,7 +43,9 @@ export function scoreRoundPairings(
 }
 
 export async function computeH2HStandings(
-  seasonId: string
+  seasonId: string,
+  /** Leave out the most recent finished round — the table "before last round", for movement arrows. */
+  options: { excludeLatest?: boolean } = {}
 ): Promise<Map<string, { points: number; coefSum: number }>> {
   const season = await db.season.findUnique({
     where: { id: seasonId },
@@ -66,6 +68,8 @@ export async function computeH2HStandings(
     },
     orderBy: { sequenceNumber: "asc" },
   })
+
+  if (options.excludeLatest) rounds.pop()
 
   for (const round of rounds) {
     const eligibleBets = round.bets.filter((b) => b.match.isEligible)
