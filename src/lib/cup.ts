@@ -221,16 +221,6 @@ export function cupStatus(userId: string, qualifiedIds: Set<string> | null, brac
   return "ACTIVE"
 }
 
-// ─── Labels (English, for Telegram) ─────────────────────────────────────────
-
-export const STAGE_LABEL_EN: Record<CupStage, string> = {
-  QUALIFICATION: "Qualification",
-  ROUND_OF_16: "Round of 16",
-  QUARTER_FINAL: "Quarter-final",
-  SEMI_FINAL: "Semi-final",
-  FINAL: "Final",
-}
-
 export function isKnockoutRound(round: { competition: string; cupStage: string | null }): boolean {
   return round.competition === "CUP" && round.cupStage != null && round.cupStage !== "QUALIFICATION"
 }

@@ -23,6 +23,15 @@ export async function scheduleReminder(roundId: string, fireAt: Date): Promise<s
   return messageId
 }
 
+// One message per kick-off. Not cancelled on round deletion: the endpoint finds no matches and stays silent.
+export async function scheduleLastCall(roundId: string, kickoff: Date, fireAt: Date): Promise<void> {
+  await getClient().publishJSON({
+    url: `${getAppUrl()}/api/telegram/last-call`,
+    body: { roundId, kickoff: kickoff.toISOString() },
+    notBefore: Math.floor(fireAt.getTime() / 1000),
+  })
+}
+
 // Cancels a scheduled message that hasn't fired yet (e.g. round was deleted).
 // Safe to call on an already-delivered/cancelled message — QStash 404s, which we swallow.
 export async function cancelReminder(messageId: string): Promise<void> {

@@ -1,7 +1,7 @@
-import { NextResponse } from "next/server"
+import { NextResponse, after } from "next/server"
 import { auth } from "@/lib/auth"
 import { db } from "@/lib/db"
-import { notifyMinCoefBet } from "@/lib/telegram-notifications"
+import { notifyBetJoke } from "@/lib/telegram-notifications"
 
 export async function GET(req: Request) {
   const session = await auth()
@@ -56,9 +56,8 @@ export async function POST(req: Request) {
     },
   })
 
-  if (coefficient === 1.4) {
-    void notifyMinCoefBet(session.user.name ?? "Someone", match.homeTeam, match.awayTeam)
-  }
+  const name = session.user.name ?? "Кто-то"
+  after(() => notifyBetJoke(name, bet.coefficient))
 
   return NextResponse.json(bet, { status: 201 })
 }
@@ -81,8 +80,10 @@ export async function PATCH(req: Request) {
     data: { marketType, selection, line: line ?? null, coefficient },
   })
 
-  if (coefficient === 1.4) {
-    void notifyMinCoefBet(session.user.name ?? "Someone", bet.match.homeTeam, bet.match.awayTeam)
+  const name = session.user.name ?? "Кто-то"
+  // Re-saving the same coefficient must not repeat the joke in the chat.
+  if (updated.coefficient !== bet.coefficient) {
+    after(() => notifyBetJoke(name, updated.coefficient))
   }
 
   return NextResponse.json(updated)

@@ -1,42 +1,24 @@
 import { db } from "@/lib/db"
 import { applyQuietHoursAdjustment } from "@/lib/quiet-hours"
-import { scheduleReminder } from "@/lib/qstash"
-import { escapeHtml, sendGroupMessage } from "@/lib/telegram"
-import { isKnockoutRound, STAGE_LABEL_EN, type CupStage } from "@/lib/cup"
+import { scheduleLastCall, scheduleReminder } from "@/lib/qstash"
+import { LAST_CALL_LEAD_MS, lastCallKickoffs, type LastCallMatch } from "@/lib/last-call"
+import { sendGroupMessage } from "@/lib/telegram"
+import { buildBetJoke } from "@/lib/bet-jokes"
+import { isKnockoutRound } from "@/lib/cup"
 import { loadCup } from "@/lib/cup-data"
+import { buildRoundOpenedText } from "@/lib/round-messages"
 
 const THREE_HOURS_MS = 3 * 60 * 60 * 1000
 
-const MIN_COEF_JOKES = [
-  "living life on the edge of the couch.",
-  "risk management 101.",
-  "found the safest bet in the building and still hesitated.",
-  "bold strategy: betting like it's someone else's money and still playing it safe.",
-  "the thrill of almost taking a risk.",
-  "playing chess while everyone else plays roulette.",
-]
-
-// Fired when a bet is placed or edited to sit exactly at the minimum
-// allowed coefficient — a lighthearted jab at the safest possible pick.
-export async function notifyMinCoefBet(
-  username: string,
-  homeTeam: string,
-  awayTeam: string
-): Promise<void> {
-  const joke = MIN_COEF_JOKES[Math.floor(Math.random() * MIN_COEF_JOKES.length)]
+// Fired when a bet is placed or its coefficient changes; most coefficients say nothing.
+export async function notifyBetJoke(name: string, coefficient: number): Promise<void> {
+  const text = buildBetJoke(name, coefficient)
+  if (!text) return
   try {
-    await sendGroupMessage(
-      `🐢 <b>${escapeHtml(username)}</b> just bet the bare minimum (1.40) on <b>${escapeHtml(homeTeam)} vs ${escapeHtml(awayTeam)}</b> — ${escapeHtml(joke)}`
-    )
+    await sendGroupMessage(text)
   } catch (err) {
-    console.error("[telegram] failed to send min-coef bet notification", err)
+    console.error("[telegram] failed to send bet joke", err)
   }
-}
-
-/** e.g. "🏆 Cup · Quarter-final" for Cup rounds, null for League rounds. */
-export function cupRoundLabel(round: { competition: string; cupStage: string | null }): string | null {
-  if (round.competition !== "CUP") return null
-  return round.cupStage ? `🏆 Cup · ${STAGE_LABEL_EN[round.cupStage as CupStage]}` : "🏆 Cup"
 }
 
 // Current season contestants who have a Telegram username to tag.
@@ -89,7 +71,27 @@ export async function getUsersWithMissingBets(
     .map((c) => ({ username: c.user.username, telegramUsername: c.user.telegramUsername! }))
 }
 
-// Announces a round opening and schedules a pre-match reminder via QStash.
+// Eligible matches of an open round starting at `kickoff`, each with the players who haven't bet on it.
+export async function getMissingBetsAtKickoff(roundId: string, kickoff: Date): Promise<LastCallMatch[]> {
+  const matches = await db.match.findMany({
+    where: { roundId, isEligible: true, startTime: kickoff, round: { status: "BETTING" } },
+    select: { homeTeam: true, awayTeam: true, bets: { select: { userId: true } } },
+    orderBy: { homeTeam: "asc" },
+  })
+  if (matches.length === 0) return []
+
+  const contestants = await getTaggableContestants(roundId)
+  return matches.map((m) => {
+    const placed = new Set(m.bets.map((b) => b.userId))
+    return {
+      homeTeam: m.homeTeam,
+      awayTeam: m.awayTeam,
+      missing: contestants.filter((c) => !placed.has(c.userId)).map((c) => c.user.telegramUsername!),
+    }
+  })
+}
+
+// Announces a round opening and schedules the pre-match reminders via QStash.
 // Called directly (not over HTTP) from the open-betting route so it needs
 // neither a public app URL nor a shared secret to run.
 export async function notifyRoundOpened(roundId: string): Promise<void> {
@@ -99,7 +101,6 @@ export async function notifyRoundOpened(roundId: string): Promise<void> {
       matches: {
         where: { isEligible: true },
         orderBy: { startTime: "asc" },
-        take: 1,
       },
     },
   })
@@ -107,14 +108,17 @@ export async function notifyRoundOpened(roundId: string): Promise<void> {
 
   try {
     const contestants = await getTaggableContestants(round.id)
-    const mentions = contestants.map((c) => `@${escapeHtml(c.user.telegramUsername!)}`).join(" ")
-    const cupLabel = cupRoundLabel(round)
-    const headline = cupLabel
-      ? `${cupLabel} <b>${escapeHtml(round.name)}</b> is open for betting!`
-      : `🟡 Round <b>${escapeHtml(round.name)}</b> is open for betting!`
-    await sendGroupMessage(`${headline}${mentions ? `\n\n${mentions}` : ""}`)
+    await sendGroupMessage(buildRoundOpenedText(round, contestants.map((c) => c.user.telegramUsername!)))
   } catch (err) {
     console.error("[telegram] failed to send round-opened announcement", err)
+  }
+
+  for (const kickoff of lastCallKickoffs(round.matches.map((m) => m.startTime), new Date())) {
+    try {
+      await scheduleLastCall(round.id, kickoff, new Date(kickoff.getTime() - LAST_CALL_LEAD_MS))
+    } catch (err) {
+      console.error("[telegram] failed to schedule last call", err)
+    }
   }
 
   const firstMatch = round.matches[0]
