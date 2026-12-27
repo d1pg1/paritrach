@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { DEFAULT_LAMBDAS, estimateMinute, fitLambdas, liveBetProbability, rawLiveProbability, type LiveState } from "./live-odds"
+import { DEFAULT_LAMBDAS, estimateMinute, fitJoint, fitLambdas, liveBetProbability, rawJointProbability, rawLiveProbability, type LiveState } from "./live-odds"
 
 const game = (o: Partial<LiveState> = {}): LiveState => ({
   homeTeam: "Chelsea",
@@ -47,6 +47,42 @@ describe("live bet probability", () => {
   it("returns null for markets it can't model", () => {
     const scorer = { marketType: "player_first_goalscorer", selection: "Palmer", line: null, coefficient: 5 }
     expect(rawLiveProbability(scorer, game({ minute: 10 }), DEFAULT_LAMBDAS)).toBeNull()
+  })
+})
+
+describe("two bets on the same match", () => {
+  const total = (selection: string, line: number) => ({ marketType: "totals", selection, line, coefficient: 1.9 })
+  const s = game({ homeScore: 1, minute: 40, firstGoal: "home" })
+
+  it("agrees with the single-bet probabilities", () => {
+    const j = rawJointProbability(chelsea, total("Over", 2.5), s, DEFAULT_LAMBDAS)!
+    expect(j.both + j.onlyA).toBeCloseTo(rawLiveProbability(chelsea, s, DEFAULT_LAMBDAS)!)
+    expect(j.both + j.onlyB).toBeCloseTo(rawLiveProbability(total("Over", 2.5), s, DEFAULT_LAMBDAS)!)
+  })
+
+  it("knows which combinations are impossible", () => {
+    const opposite = rawJointProbability(total("Over", 2.5), total("Under", 2.5), s, DEFAULT_LAMBDAS)!
+    expect(opposite.both).toBe(0)
+    expect(opposite.neither).toBe(0)
+    expect(rawJointProbability(total("Over", 1.5), total("Over", 2.5), s, DEFAULT_LAMBDAS)!.onlyB).toBe(0)
+  })
+
+  it("sends exactly one team through a level knockout tie", () => {
+    const q = (selection: string) => ({ marketType: "to_qualify", selection, line: null, coefficient: 1.9 })
+    const j = rawJointProbability(q("1"), q("2"), game({ minute: 90 }), DEFAULT_LAMBDAS)!
+    expect(j).toEqual({ both: 0, onlyA: 0.5, onlyB: 0.5, neither: 0 })
+  })
+
+  it("fitJoint hits both target chances", () => {
+    const j = fitJoint({ both: 0.3, onlyA: 0.2, onlyB: 0.1, neither: 0.4 }, 0.6, 0.35)
+    expect(j.both + j.onlyA).toBeCloseTo(0.6)
+    expect(j.both + j.onlyB).toBeCloseTo(0.35)
+  })
+
+  it("fitJoint meets halfway when opposite bets are priced above 100%", () => {
+    const j = fitJoint({ both: 0, onlyA: 0.5, onlyB: 0.5, neither: 0 }, 0.6, 0.5)
+    expect(j.both + j.neither).toBe(0)
+    expect(j.onlyA).toBeCloseTo(0.55)
   })
 })
 

@@ -1,17 +1,18 @@
 import {
   FORM_WINDOW,
   blendWithMeetings,
-  compareDistributions,
+  compareSwings,
+  independentSwing,
   pickProbability,
-  poissonBinomial,
   skillRate,
   teamAdjustedRate,
   toPercentages,
+  type MatchSwing,
   type Outcome,
   type PickState,
 } from "@/lib/matchup-model"
 import { meetingsFor, record, tally, teamRecord, type HistoryBet, type Meeting } from "@/lib/matchup-data"
-import { liveBetProbability, type Lambdas, type LiveState } from "@/lib/live-odds"
+import { fitJoint, liveBetProbability, rawJointProbability, type Lambdas, type LiveBet, type LiveState } from "@/lib/live-odds"
 
 export interface OutlookMatch {
   id: string
@@ -62,21 +63,38 @@ function profileFor(userId: string, allBets: HistoryBet[], seasonId: string | nu
   return { allTime, season, recent, skill: skillRate({ leagueRate, allTime, season, recent }) }
 }
 
+function liveBetOf(match: OutlookMatch, userId: string): LiveBet | null {
+  const bet = match.bets.find((x) => x.userId === userId)
+  if (!bet?.marketType || bet.selection === undefined) return null
+  return { marketType: bet.marketType, selection: bet.selection, line: bet.line ?? null, coefficient: bet.coefficient }
+}
+
 function stateFor(match: OutlookMatch, userId: string, now: Date): PickState {
   const bet = match.bets.find((x) => x.userId === userId)
   const started = now >= match.startTime
   if (bet && bet.isWinner !== null) return { kind: "settled", won: bet.isWinner }
   if (!started) return { kind: "unknown" }
   if (!bet) return { kind: "missed" }
-  let liveP: number | null = null
-  if (match.live && bet.marketType && bet.selection !== undefined) {
-    liveP = liveBetProbability(
-      { marketType: bet.marketType, selection: bet.selection, line: bet.line ?? null, coefficient: bet.coefficient },
-      match.live.state,
-      match.live.lambdas
-    )
-  }
+  const liveBet = liveBetOf(match, userId)
+  const liveP = match.live && liveBet ? liveBetProbability(liveBet, match.live.state, match.live.lambdas) : null
   return { kind: "visible", coefficient: bet.coefficient, liveP }
+}
+
+/**
+ * How a match can move the gap between the players. Once it has started and both bets are
+ * visible they are priced together, since they hang on the same result. Before kick-off the
+ * picks are always treated as unrelated: anything else would reveal them through the chances.
+ */
+function swingFor(match: OutlookMatch, outlook: MatchOutlook, aId: string, bId: string): MatchSwing {
+  const independent = independentSwing(outlook.a.p, outlook.b.p)
+  if (outlook.a.state !== "visible" || outlook.b.state !== "visible") return independent
+  const a = liveBetOf(match, aId)
+  const b = liveBetOf(match, bId)
+  if (!a || !b) return independent
+  // The same bet lands for both or for neither, even in markets the live model can't price.
+  if (a.marketType === b.marketType && a.selection === b.selection && a.line === b.line) return { onlyA: 0, onlyB: 0 }
+  const raw = match.live ? rawJointProbability(a, b, match.live.state, match.live.lambdas) : null
+  return raw ? fitJoint(raw, outlook.a.p, outlook.b.p) : independent
 }
 
 export function computePairOutlook(params: {
@@ -117,10 +135,7 @@ export function computePairOutlook(params: {
   })
 
   const live = matches.some((m) => m.a.state !== "unknown" || m.b.state !== "unknown")
-  const model = compareDistributions(
-    poissonBinomial(matches.map((m) => m.a.p)),
-    poissonBinomial(matches.map((m) => m.b.p))
-  )
+  const model = compareSwings(matches.map((m, i) => swingFor(params.matches[i], m, params.aId, params.bId)))
   const meetings = tally(meetingsFor(params.allMeetings, params.aId, { opponentId: params.bId }))
   const raw = live ? model : blendWithMeetings(model, meetings)
 

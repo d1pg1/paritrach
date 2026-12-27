@@ -1,40 +1,36 @@
 import { describe, expect, it } from "vitest"
 import {
   blendWithMeetings,
-  compareDistributions,
+  compareSwings,
   computeStreaks,
+  independentSwing,
   pickProbability,
-  poissonBinomial,
   shrink,
   skillRate,
   sortChronologically,
   toPercentages,
 } from "./matchup-model"
 
-describe("poissonBinomial", () => {
-  it("sums to 1 and matches the binomial for equal p", () => {
-    const d = poissonBinomial([0.5, 0.5, 0.5])
-    expect(d.reduce((s, v) => s + v, 0)).toBeCloseTo(1)
-    expect(d[0]).toBeCloseTo(0.125)
-    expect(d[1]).toBeCloseTo(0.375)
-  })
-})
+describe("compareSwings", () => {
+  const swings = (a: number[], b: number[]) => a.map((p, i) => independentSwing(p, b[i]))
 
-describe("compareDistributions", () => {
-  it("is symmetric for identical players", () => {
-    const d = poissonBinomial([0.55, 0.55, 0.55])
-    const o = compareDistributions(d, d)
-    expect(o.win).toBeCloseTo(o.loss)
-    expect(o.win + o.draw + o.loss).toBeCloseTo(1)
+  it("matches the binomial result for independent picks", () => {
+    // Two fair picks each: P(level) = (1/4)² + (1/2)² + (1/4)² = 0.375
+    const o = compareSwings(swings([0.5, 0.5], [0.5, 0.5]))
+    expect(o.draw).toBeCloseTo(0.375)
+    expect(o.win).toBeCloseTo(0.3125)
+    expect(o.loss).toBeCloseTo(0.3125)
   })
   it("favours the stronger player", () => {
-    const o = compareDistributions(poissonBinomial([0.7, 0.7, 0.7]), poissonBinomial([0.4, 0.4, 0.4]))
+    const o = compareSwings(swings([0.7, 0.7, 0.7], [0.4, 0.4, 0.4]))
     expect(o.win).toBeGreaterThan(o.loss)
+    expect(o.win + o.draw + o.loss).toBeCloseTo(1)
   })
   it("is certain once all picks are settled", () => {
-    const a = [1, 1, 0].map((p) => p)
-    const b = [0, 1, 0]
-    expect(compareDistributions(poissonBinomial(a), poissonBinomial(b)).win).toBe(1)
+    expect(compareSwings(swings([1, 1, 0], [0, 1, 0])).win).toBe(1)
+  })
+  it("is a draw with no matches", () => {
+    expect(compareSwings([])).toEqual({ win: 0, draw: 1, loss: 0 })
   })
 })
 

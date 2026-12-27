@@ -7,7 +7,7 @@
 // probability of the outcomes where it wins. At kick-off this reproduces the pre-match odds;
 // a goal for the side you backed pushes the number up straight away.
 
-import { settleBet } from "@/lib/settlement"
+import { settleBet, type BetContext } from "@/lib/settlement"
 
 export interface Lambdas {
   home: number
@@ -104,8 +104,10 @@ export interface LiveState {
   finished?: boolean
 }
 
-/** Raw model probability (no bookmaker calibration). Null when the market can't be modelled. */
-export function rawLiveProbability(bet: LiveBet, s: LiveState, l: Lambdas): number | null {
+type Scenario = Omit<BetContext, "marketType" | "selection" | "line">
+
+/** Calls `visit` with every way the match can still end and that ending's probability. */
+function forEachScenario(s: LiveState, l: Lambdas, splitAdvancing: boolean, visit: (p: number, scenario: Scenario) => void) {
   const minute = Math.max(0, Math.min(90, s.minute))
   const left1 = s.finished ? 0 : Math.max(0, 45 - minute) / 90
   const left2 = s.finished ? 0 : (90 - Math.max(45, minute)) / 90
@@ -115,9 +117,8 @@ export function rawLiveProbability(bet: LiveBet, s: LiveState, l: Lambdas): numb
   const a2 = poissonRow(l.away * left2)
   const firstHalfOver = minute >= 45 || s.finished
   const shareHome = l.home / (l.home + l.away)
+  const noGoalsYet = s.homeScore + s.awayScore === 0
 
-  let pWin = 0
-  let pKnown = 0
   for (let i = 0; i < h1.length; i++)
     for (let j = 0; j < a1.length; j++)
       for (let k = 0; k < h2.length; k++)
@@ -126,38 +127,89 @@ export function rawLiveProbability(bet: LiveBet, s: LiveState, l: Lambdas): numb
           if (p < 1e-9) continue
           const home = s.homeScore + i + k
           const away = s.awayScore + j + m
-          const htHome = firstHalfOver ? s.htHome ?? s.homeScore : s.homeScore + i
-          const htAway = firstHalfOver ? s.htAway ?? s.awayScore : s.awayScore + j
           const base = {
-            marketType: bet.marketType,
-            selection: bet.selection,
-            line: bet.line,
             homeScore: home,
             awayScore: away,
-            htHomeScore: htHome,
-            htAwayScore: htAway,
+            htHomeScore: firstHalfOver ? s.htHome ?? s.homeScore : s.homeScore + i,
+            htAwayScore: firstHalfOver ? s.htAway ?? s.awayScore : s.awayScore + j,
             homeTeam: s.homeTeam,
             awayTeam: s.awayTeam,
           }
-          const noGoalsYet = s.homeScore + s.awayScore === 0
-          const variants: [number, "home" | "away" | null][] =
+          const firstGoals: [number, "home" | "away" | null][] =
             !noGoalsYet ? [[1, s.firstGoal ?? null]] : home + away === 0 ? [[1, null]] : [[shareHome, "home"], [1 - shareHome, "away"]]
-          for (const [w, firstGoalTeam] of variants) {
-            let r = settleBet({ ...base, firstGoalTeam })
-            // A knockout tie level after 90' goes to extra time / penalties: call it a coin flip.
-            if (r === null && bet.marketType === "to_qualify" && home === away) {
-              pWin += p * w * 0.5
-              pKnown += p * w
-              continue
-            }
-            if (r === null && bet.marketType === "first_goal" && home + away === 0) r = bet.selection === "No Goal"
-            if (r === null) continue
-            pKnown += p * w
-            if (r) pWin += p * w
-          }
+          // A knockout tie level after 90' goes to extra time / penalties: call it a coin flip.
+          const advancing: [number, "home" | "away" | null][] =
+            splitAdvancing && home === away ? [[0.5, "home"], [0.5, "away"]] : [[1, null]]
+          for (const [wg, firstGoalTeam] of firstGoals)
+            for (const [wa, advancingTeam] of advancing) visit(p * wg * wa, { ...base, firstGoalTeam, advancingTeam })
         }
+}
+
+function settleIn(bet: LiveBet, scenario: Scenario): boolean | null {
+  const r = settleBet({ ...scenario, marketType: bet.marketType, selection: bet.selection, line: bet.line })
+  if (r === null && bet.marketType === "first_goal" && scenario.homeScore + scenario.awayScore === 0) return bet.selection === "No Goal"
+  return r
+}
+
+/** Raw model probability (no bookmaker calibration). Null when the market can't be modelled. */
+export function rawLiveProbability(bet: LiveBet, s: LiveState, l: Lambdas): number | null {
+  let pWin = 0
+  let pKnown = 0
+  forEachScenario(s, l, bet.marketType === "to_qualify", (p, scenario) => {
+    const r = settleIn(bet, scenario)
+    if (r === null) return
+    pKnown += p
+    if (r) pWin += p
+  })
   if (pKnown < 0.5) return null
   return pWin / pKnown
+}
+
+/** How two bets on the same match can land together. The four values add up to 1. */
+export interface JointOutcome {
+  both: number
+  onlyA: number
+  onlyB: number
+  neither: number
+}
+
+/** Raw model probabilities of two bets settled on the same final scores. Null when either can't be modelled. */
+export function rawJointProbability(a: LiveBet, b: LiveBet, s: LiveState, l: Lambdas): JointOutcome | null {
+  const sum = { both: 0, onlyA: 0, onlyB: 0, neither: 0 }
+  let pKnown = 0
+  forEachScenario(s, l, a.marketType === "to_qualify" || b.marketType === "to_qualify", (p, scenario) => {
+    const ra = settleIn(a, scenario)
+    const rb = settleIn(b, scenario)
+    if (ra === null || rb === null) return
+    pKnown += p
+    sum[ra ? (rb ? "both" : "onlyA") : rb ? "onlyB" : "neither"] += p
+  })
+  if (pKnown < 0.5) return null
+  return { both: sum.both / pKnown, onlyA: sum.onlyA / pKnown, onlyB: sum.onlyB / pKnown, neither: sum.neither / pKnown }
+}
+
+/**
+ * Rescales a joint table so each bet's own chance becomes `pA` / `pB` (iterative proportional
+ * fitting). Combinations that can't happen stay at zero: Over 2.5 and Under 2.5 never land
+ * together. When the two prices contradict each other (opposite bets whose chances don't add
+ * up to 1), the result settles halfway between them.
+ */
+export function fitJoint(raw: JointOutcome, pA: number, pB: number): JointOutcome {
+  const ratio = (target: number, sum: number) => (sum > 0 ? target / sum : 0)
+  let t = raw
+  let previous = raw
+  for (let i = 0; i < 100; i++) {
+    const winA = ratio(pA, t.both + t.onlyA)
+    const loseA = ratio(1 - pA, t.onlyB + t.neither)
+    previous = { both: t.both * winA, onlyA: t.onlyA * winA, onlyB: t.onlyB * loseA, neither: t.neither * loseA }
+    const winB = ratio(pB, previous.both + previous.onlyB)
+    const loseB = ratio(1 - pB, previous.onlyA + previous.neither)
+    t = { both: previous.both * winB, onlyA: previous.onlyA * loseB, onlyB: previous.onlyB * winB, neither: previous.neither * loseB }
+  }
+  const mean = (k: keyof JointOutcome) => (t[k] + previous[k]) / 2
+  const total = mean("both") + mean("onlyA") + mean("onlyB") + mean("neither")
+  if (!(total > 0)) return raw
+  return { both: mean("both") / total, onlyA: mean("onlyA") / total, onlyB: mean("onlyB") / total, neither: mean("neither") / total }
 }
 
 const logit = (p: number) => Math.log(p / (1 - p))

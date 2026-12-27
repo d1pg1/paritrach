@@ -2,9 +2,10 @@
 // unit-tested. The model in one paragraph:
 //
 // A H2H round is decided by who gets more of the round's N picks right. For every pick we
-// estimate each player's chance of getting it right, then the number of correct picks is a
-// Poisson-binomial distribution (sum of independent, differently-weighted coin flips).
-// Comparing the two distributions gives P(win) / P(draw) / P(loss).
+// estimate each player's chance of getting it right, and from those the chance that only one
+// of the two does. Adding the matches up gives the distribution of the gap between the
+// players, i.e. P(win) / P(draw) / P(loss). Matches are independent of each other; two
+// visible bets on the same match are not, and are settled on the same possible final scores.
 //
 // A player's chance on one match blends, with Bayesian shrinkage so small samples can't
 // produce silly numbers:
@@ -81,39 +82,39 @@ export function pickProbability(state: PickState, modelRate: number): number {
   }
 }
 
-/** Distribution of the number of successes for independent Bernoulli(p_i). */
-export function poissonBinomial(ps: number[]): number[] {
-  let dist = [1]
-  for (const p of ps) {
-    const next = new Array(dist.length + 1).fill(0)
-    for (let k = 0; k < dist.length; k++) {
-      next[k] += dist[k] * (1 - p)
-      next[k + 1] += dist[k] * p
-    }
-    dist = next
-  }
-  return dist
-}
-
 export interface Outcome {
   win: number
   draw: number
   loss: number
 }
 
-export function compareDistributions(a: number[], b: number[]): Outcome {
-  let win = 0
-  let draw = 0
-  let loss = 0
-  for (let i = 0; i < a.length; i++) {
-    for (let j = 0; j < b.length; j++) {
-      const p = a[i] * b[j]
-      if (i > j) win += p
-      else if (i === j) draw += p
-      else loss += p
+/** Chances that a match moves the gap: only A's pick lands, or only B's. */
+export interface MatchSwing {
+  onlyA: number
+  onlyB: number
+}
+
+/** Two picks that say nothing about each other. */
+export function independentSwing(pA: number, pB: number): MatchSwing {
+  return { onlyA: pA * (1 - pB), onlyB: pB * (1 - pA) }
+}
+
+/** Walks through the matches tracking the distribution of (A's correct picks − B's). */
+export function compareSwings(swings: MatchSwing[]): Outcome {
+  // dist[k] is the probability that the gap equals k − (matches so far).
+  let dist = [1]
+  for (const { onlyA, onlyB } of swings) {
+    const next = new Array(dist.length + 2).fill(0)
+    for (let k = 0; k < dist.length; k++) {
+      next[k] += dist[k] * onlyB
+      next[k + 1] += dist[k] * Math.max(0, 1 - onlyA - onlyB)
+      next[k + 2] += dist[k] * onlyA
     }
+    dist = next
   }
-  return { win, draw, loss }
+  const level = swings.length
+  const sum = (ps: number[]) => ps.reduce((s, v) => s + v, 0)
+  return { win: sum(dist.slice(level + 1)), draw: dist[level], loss: sum(dist.slice(0, level)) }
 }
 
 /** Nudge the model toward the empirical record of past meetings (Laplace-smoothed). */
