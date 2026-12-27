@@ -4,7 +4,7 @@ import { db } from "@/lib/db"
 import { fetchResultsByDate, findEspnEventForMatch, parseScores, competitionToEspnSlugs } from "@/lib/apis/espn"
 import { handleGoalDetected } from "@/lib/goal-detection"
 import { getRoundH2HPairings } from "@/lib/h2h-scoring"
-import { computeRoundChances, type LiveOverride } from "@/lib/round-chances"
+import { computeRoundChances, overridesFromEvents, type LiveOverride } from "@/lib/round-chances"
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await auth()
@@ -98,14 +98,5 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     }]
   })
 
-  const overrides = new Map<string, LiveOverride>()
-  for (const match of matches) {
-    const event = findEspnEventForMatch(allEvents, match.homeTeam, match.awayTeam)
-    if (!event) continue
-    const { homeScore, awayScore, completed } = parseScores(event)
-    const status = event.status as { type: { name: string }; displayClock?: string }
-    overrides.set(match.id, { homeScore, awayScore, completed, statusName: status.type.name, displayClock: status.displayClock ?? null })
-  }
-
-  return NextResponse.json({ scores: results, h2h, chances: await chancesFor(overrides) })
+  return NextResponse.json({ scores: results, h2h, chances: await chancesFor(overridesFromEvents(matches, allEvents)) })
 }

@@ -2,6 +2,7 @@ import { db } from "@/lib/db"
 import { getAllMeetings, getAllSettledBets } from "@/lib/matchup-data"
 import { computePairOutlook, type OutlookMatch } from "@/lib/matchup"
 import { estimateClock, fitLambdas } from "@/lib/live-odds"
+import { competitionToEspnSlugs, fetchResultsByDate, findEspnEventForMatch, parseRedCards, parseScores, type EspnEvent } from "@/lib/apis/espn"
 import { pairKey, type PairChances } from "@/lib/pair-key"
 
 export interface LiveOverride {
@@ -10,13 +11,56 @@ export interface LiveOverride {
   statusName?: string | null
   displayClock?: string | null
   completed?: boolean
+  homeReds?: number
+  awayReds?: number
+}
+
+/** Score, clock and red cards of the given matches as ESPN reports them. */
+export function overridesFromEvents(
+  matches: { id: string; homeTeam: string; awayTeam: string }[],
+  events: EspnEvent[]
+): Map<string, LiveOverride> {
+  const overrides = new Map<string, LiveOverride>()
+  for (const match of matches) {
+    const event = findEspnEventForMatch(events, match.homeTeam, match.awayTeam)
+    if (!event) continue
+    overrides.set(match.id, {
+      ...parseScores(event),
+      ...parseRedCards(event),
+      statusName: event.status.type.name,
+      displayClock: event.status.displayClock ?? null,
+    })
+  }
+  return overrides
+}
+
+/**
+ * Live state for a page render, so it opens with the same numbers the live polling shows.
+ * Shared between visitors for 30 seconds; without ESPN the page falls back to the stored score.
+ */
+async function fetchOverrides(
+  matches: { id: string; homeTeam: string; awayTeam: string; startTime: Date; competition: string | null }[]
+): Promise<Map<string, LiveOverride> | undefined> {
+  if (matches.length === 0) return undefined
+  const days = new Map(
+    matches.flatMap((m) => {
+      const date = m.startTime.toISOString().slice(0, 10)
+      return competitionToEspnSlugs(m.competition).map((slug) => [`${date}|${slug}`, { date, slug }] as const)
+    })
+  )
+  const results = await Promise.allSettled(
+    [...days.values()].map(({ date, slug }) =>
+      fetchResultsByDate(new Date(date), slug, { next: { revalidate: 30 }, signal: AbortSignal.timeout(3000) })
+    )
+  )
+  return overridesFromEvents(matches, results.flatMap((r) => (r.status === "fulfilled" ? r.value : [])))
 }
 
 /** Round matches with everything the outlook needs, including the in-play state of started matches. */
 export async function loadOutlookMatches(
   roundId: string,
   userIds: string[] | null,
-  overrides?: Map<string, LiveOverride>,
+  knownOverrides?: Map<string, LiveOverride>,
   now = new Date()
 ): Promise<OutlookMatch[]> {
   const matches = await db.match.findMany({
@@ -27,6 +71,7 @@ export async function loadOutlookMatches(
       homeTeam: true,
       awayTeam: true,
       startTime: true,
+      competition: true,
       status: true,
       homeScore: true,
       awayScore: true,
@@ -42,6 +87,9 @@ export async function loadOutlookMatches(
       },
     },
   })
+
+  const overrides =
+    knownOverrides ?? (await fetchOverrides(matches.filter((m) => now >= m.startTime && m.status !== "FINAL")))
 
   return matches.map((m) => {
     const started = now >= m.startTime
@@ -63,6 +111,8 @@ export async function loadOutlookMatches(
             htAway: m.htAwayScore,
             firstGoal: first,
             finished,
+            homeReds: o?.homeReds,
+            awayReds: o?.awayReds,
           },
           lambdas: fitLambdas(m.oddsSnapshot?.oddsData),
         }

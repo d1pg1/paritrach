@@ -129,6 +129,8 @@ export interface HistoryBet {
   matchId: string
   startTime: Date
   isWinner: boolean | null
+  /** Decimal odds; 1 for bets imported from before odds were recorded. */
+  coefficient: number
   homeTeam: string
   awayTeam: string
   seasonId: string | null
@@ -143,6 +145,7 @@ export const getAllSettledBets = cache(async (): Promise<HistoryBet[]> => {
       userId: true,
       matchId: true,
       isWinner: true,
+      coefficient: true,
       match: { select: { startTime: true, homeTeam: true, awayTeam: true } },
       round: { select: { seasonId: true, season: { select: { name: true } } } },
     },
@@ -153,6 +156,7 @@ export const getAllSettledBets = cache(async (): Promise<HistoryBet[]> => {
       matchId: r.matchId,
       startTime: r.match.startTime,
       isWinner: r.isWinner,
+      coefficient: r.coefficient,
       homeTeam: r.match.homeTeam,
       awayTeam: r.match.awayTeam,
       seasonId: r.round.seasonId,

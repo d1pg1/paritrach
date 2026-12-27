@@ -59,6 +59,7 @@ export interface EspnDetail {
   scoringPlay: boolean
   ownGoal: boolean
   penaltyKick: boolean
+  redCard?: boolean
   clock: { displayValue: string }
   team: { id: string }
   athletesInvolved?: { displayName: string }[]
@@ -68,7 +69,7 @@ export interface EspnEvent {
   id: string
   name: string
   date: string
-  status: { type: { name: string; completed: boolean } }
+  status: { type: { name: string; completed: boolean }; displayClock?: string }
   competitions: {
     competitors: EspnCompetitor[]
     details?: EspnDetail[]
@@ -92,9 +93,13 @@ export function parseFirstGoal(event: EspnEvent): FirstGoalInfo | null {
   return { firstTeam, scorerName }
 }
 
-export async function fetchResultsByDate(date: Date, espnSlug: string = DEFAULT_ESPN_SLUG): Promise<EspnEvent[]> {
+export async function fetchResultsByDate(
+  date: Date,
+  espnSlug: string = DEFAULT_ESPN_SLUG,
+  init: RequestInit = { cache: "no-store" }
+): Promise<EspnEvent[]> {
   const dateStr = date.toISOString().slice(0, 10).replace(/-/g, "")
-  const res = await fetch(`${ESPN_BASE}/${espnSlug}/scoreboard?dates=${dateStr}`, { cache: "no-store" })
+  const res = await fetch(`${ESPN_BASE}/${espnSlug}/scoreboard?dates=${dateStr}`, init)
   if (!res.ok) throw new Error(`ESPN API error: ${res.status}`)
   const data = await res.json()
   return data.events ?? []
@@ -228,6 +233,15 @@ export function parseScores(event: EspnEvent): {
     awayScore: parseInt(away?.score ?? "0", 10),
     completed: event.status.type.completed,
   }
+}
+
+/** Players sent off so far, per side. */
+export function parseRedCards(event: EspnEvent): { homeReds: number; awayReds: number } {
+  const comp = event.competitions[0]
+  const reds = (comp?.details ?? []).filter((d) => d.redCard)
+  const homeId = comp?.competitors.find((c) => c.homeAway === "home")?.team.id
+  const homeReds = reds.filter((d) => d.team?.id === homeId).length
+  return { homeReds, awayReds: reds.length - homeReds }
 }
 
 // Knockout-stage matches can end level on the scoreboard (extra time / penalties still tied

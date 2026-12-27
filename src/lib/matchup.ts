@@ -7,9 +7,11 @@ import {
   skillRate,
   teamAdjustedRate,
   toPercentages,
+  usualOddsRate,
   type MatchSwing,
   type Outcome,
   type PickState,
+  type PricedRecord,
 } from "@/lib/matchup-model"
 import { meetingsFor, record, tally, teamRecord, type HistoryBet, type Meeting } from "@/lib/matchup-data"
 import { fitJoint, liveBetProbability, rawJointProbability, type Lambdas, type LiveBet, type LiveState } from "@/lib/live-odds"
@@ -61,6 +63,15 @@ function profileFor(userId: string, allBets: HistoryBet[], seasonId: string | nu
   const season = record(seasonId ? mine.filter((b) => b.seasonId === seasonId) : [])
   const recent = record(mine.slice(-FORM_WINDOW))
   return { allTime, season, recent, skill: skillRate({ leagueRate, allTime, season, recent }) }
+}
+
+function pricedRecord(bets: HistoryBet[]): PricedRecord {
+  const priced = bets.filter((b) => b.coefficient > 1 && b.isWinner !== null)
+  return {
+    count: priced.length,
+    impliedSum: priced.reduce((s, b) => s + 1 / b.coefficient, 0),
+    wins: priced.filter((b) => b.isWinner).length,
+  }
 }
 
 function liveBetOf(match: OutlookMatch, userId: string): LiveBet | null {
@@ -126,19 +137,25 @@ export function computePairOutlook(params: {
   const betsA = history.filter((b) => b.userId === params.aId)
   const betsB = history.filter((b) => b.userId === params.bId)
 
+  const leaguePriced = pricedRecord(history)
+  const usualA = usualOddsRate(pricedRecord(betsA), leaguePriced)
+  const usualB = usualOddsRate(pricedRecord(betsB), leaguePriced)
+
   const matches: MatchOutlook[] = params.matches.map((m) => {
-    const side = (userId: string, bets: HistoryBet[], skill: number) => {
+    const side = (userId: string, bets: HistoryBet[], skill: number, usual: number | null) => {
       const home = teamRecord(bets, m.homeTeam)
       const away = teamRecord(bets, m.awayTeam)
       const state = stateFor(m, userId, now)
-      return { p: pickProbability(state, teamAdjustedRate(skill, home, away)), state: state.kind, home, away }
+      const byResults = teamAdjustedRate(skill, home, away)
+      const rate = usual === null ? byResults : (byResults + usual) / 2
+      return { p: pickProbability(state, rate), state: state.kind, home, away }
     }
     return {
       matchId: m.id,
       homeTeam: m.homeTeam,
       awayTeam: m.awayTeam,
-      a: side(params.aId, betsA, profileA.skill),
-      b: side(params.bId, betsB, profileB.skill),
+      a: side(params.aId, betsA, profileA.skill, usualA),
+      b: side(params.bId, betsB, profileB.skill, usualB),
     }
   })
 

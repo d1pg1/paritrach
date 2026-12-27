@@ -9,6 +9,7 @@ import {
   skillRate,
   sortChronologically,
   toPercentages,
+  usualOddsRate,
 } from "./matchup-model"
 
 describe("compareSwings", () => {
@@ -47,6 +48,20 @@ describe("shrinkage", () => {
     })
     expect(r).toBeGreaterThan(0.6)
     expect(r).toBeLessThan(0.85)
+  })
+})
+
+describe("usualOddsRate", () => {
+  const league = { count: 1000, impliedSum: 540, wins: 540 }
+  it("rates a player who takes short odds higher", () => {
+    const safe = usualOddsRate({ count: 60, impliedSum: 60 / 1.45, wins: 40 }, league)!
+    const bold = usualOddsRate({ count: 60, impliedSum: 60 / 2.2, wins: 27 }, league)!
+    expect(safe).toBeGreaterThan(bold)
+  })
+  it("falls back to the league for a new player and needs enough data", () => {
+    const nobody = { count: 0, impliedSum: 0, wins: 0 }
+    expect(usualOddsRate(nobody, league)).toBeCloseTo(0.54)
+    expect(usualOddsRate(nobody, nobody)).toBeNull()
   })
 })
 

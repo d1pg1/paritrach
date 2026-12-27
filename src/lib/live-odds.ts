@@ -1,7 +1,8 @@
 // In-play probability that a bet lands, given the live score and minute.
 //
-// Goals are modelled as two independent Poisson processes (home / away) whose full-match
-// rates are fitted to the bookmaker's pre-match prices (1X2 + total 2.5). From the current
+// Goals are modelled as two scoring processes (home / away) whose full-match rates are
+// fitted to the bookmaker's pre-match prices (1X2 + total 2.5). The rates then react to the
+// match: a trailing team scores more, a leading one less, and red cards shift both. From the current
 // score and minute we enumerate every possible final score (and half-time score, for
 // half-time markets), settle the bet on each with the real settlement code, and add up the
 // probability of the outcomes where it wins. At kick-off this reproduces the pre-match odds;
@@ -19,6 +20,13 @@ const FIRST_HALF_SHARE = 0.45
 /** Half lengths including typical stoppage time. */
 const FIRST_HALF_MINUTES = 47
 const SECOND_HALF_MINUTES = 51
+
+// How the scoring rates react to the match. Set between arXiv:2312.04338 (Brazilian Série A)
+// and our own fit on 3,500 matches of the top five leagues, 2024–26.
+const TRAILING = 1.12
+const LEADING = 0.88
+const RED_CARD_OWN = 0.65
+const RED_CARD_OPPONENT = 1.55
 
 export const DEFAULT_LAMBDAS: Lambdas = { home: 1.45, away: 1.15 }
 
@@ -112,6 +120,9 @@ export interface LiveState {
   /** Which side scored first, when a goal has already been scored. */
   firstGoal?: "home" | "away" | null
   finished?: boolean
+  /** Players sent off so far. */
+  homeReds?: number
+  awayReds?: number
 }
 
 /** Share of each half's goals still to come. An unfinished half always has at least a minute left. */
@@ -126,43 +137,110 @@ function halvesLeft(s: LiveState): [number, number] {
 
 type Scenario = Omit<BetContext, "marketType" | "selection" | "line">
 
-/** Calls `visit` with every way the match can still end and that ending's probability. */
-function forEachScenario(s: LiveState, l: Lambdas, splitAdvancing: boolean, visit: (p: number, scenario: Scenario) => void) {
-  const [half1, half2] = halvesLeft(s)
-  const left1 = half1 * FIRST_HALF_SHARE
-  const left2 = half2 * (1 - FIRST_HALF_SHARE)
-  const h1 = poissonRow(l.home * left1)
-  const a1 = poissonRow(l.away * left1)
-  const h2 = poissonRow(l.home * left2)
-  const a2 = poissonRow(l.away * left2)
-  const firstHalfOver = half1 === 0
-  const shareHome = l.home / (l.home + l.away)
-  const noGoalsYet = s.homeScore + s.awayScore === 0
+/** Scoring rates for the rest of the match given the players sent off so far. */
+function ratesNow(s: LiveState, l: Lambdas): Lambdas {
+  const home = Math.min(3, s.homeReds ?? 0)
+  const away = Math.min(3, s.awayReds ?? 0)
+  return {
+    home: l.home * RED_CARD_OWN ** home * RED_CARD_OPPONENT ** away,
+    away: l.away * RED_CARD_OWN ** away * RED_CARD_OPPONENT ** home,
+  }
+}
 
-  for (let i = 0; i < h1.length; i++)
-    for (let j = 0; j < a1.length; j++)
-      for (let k = 0; k < h2.length; k++)
-        for (let m = 0; m < a2.length; m++) {
-          const p = h1[i] * a1[j] * h2[k] * a2[m]
-          if (p < 1e-9) continue
-          const home = s.homeScore + i + k
-          const away = s.awayScore + j + m
-          const base = {
-            homeScore: home,
-            awayScore: away,
-            htHomeScore: firstHalfOver ? s.htHome ?? s.homeScore : s.homeScore + i,
-            htAwayScore: firstHalfOver ? s.htAway ?? s.awayScore : s.awayScore + j,
-            homeTeam: s.homeTeam,
-            awayTeam: s.awayTeam,
-          }
-          const firstGoals: [number, "home" | "away" | null][] =
-            !noGoalsYet ? [[1, s.firstGoal ?? null]] : home + away === 0 ? [[1, null]] : [[shareHome, "home"], [1 - shareHome, "away"]]
-          // A knockout tie level after 90' goes to extra time / penalties: call it a coin flip.
-          const advancing: [number, "home" | "away" | null][] =
-            splitAdvancing && home === away ? [[0.5, "home"], [0.5, "away"]] : [[1, null]]
-          for (const [wg, firstGoalTeam] of firstGoals)
-            for (const [wa, advancingTeam] of advancing) visit(p * wg * wa, { ...base, firstGoalTeam, advancingTeam })
-        }
+/** Probabilities of `home` × `away` further goals, stored as p[home * size + away]. */
+interface GoalGrid {
+  size: number
+  p: Float64Array
+}
+
+/**
+ * Plays part of the match forward. `lead` is the home side's lead when the grid is at 0:0 and
+ * `rates` are the goals each side would score in that part at a level score. Because the rates
+ * depend on the score there is no closed form, so the change is integrated numerically (RK4).
+ */
+function playOn(grid: GoalGrid, lead: number, rates: Lambdas): GoalGrid {
+  const { size } = grid
+  if (rates.home + rates.away <= 0) return grid
+  const pace = (ahead: number) => (ahead > 0 ? LEADING : ahead < 0 ? TRAILING : 1)
+  const change = (p: Float64Array) => {
+    const d = new Float64Array(p.length)
+    for (let h = 0; h < size; h++)
+      for (let a = 0; a < size; a++) {
+        const from = p[h * size + a]
+        if (from === 0) continue
+        const ahead = lead + h - a
+        const home = from * rates.home * pace(ahead)
+        const away = from * rates.away * pace(-ahead)
+        d[h * size + a] -= home + away
+        if (h + 1 < size) d[(h + 1) * size + a] += home
+        if (a + 1 < size) d[h * size + a + 1] += away
+      }
+    return d
+  }
+  const steps = Math.ceil((rates.home + rates.away) * 5)
+  const dt = 1 / steps
+  let p = grid.p
+  for (let n = 0; n < steps; n++) {
+    const shifted = (d: Float64Array, by: number) => p.map((v, i) => v + d[i] * by)
+    const k1 = change(p)
+    const k2 = change(shifted(k1, dt / 2))
+    const k3 = change(shifted(k2, dt / 2))
+    const k4 = change(shifted(k3, dt))
+    p = p.map((v, i) => v + ((k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]) * dt) / 6)
+  }
+  return { size, p }
+}
+
+function noGoals(size: number): GoalGrid {
+  const p = new Float64Array(size * size)
+  p[0] = 1
+  return { size, p }
+}
+
+function forEachCell({ size, p }: GoalGrid, visit: (p: number, home: number, away: number) => void) {
+  for (let h = 0; h < size; h++) for (let a = 0; a < size; a++) if (p[h * size + a] > 1e-9) visit(p[h * size + a], h, a)
+}
+
+/** Calls `visit` with every way the match can still end and that ending's probability. */
+function forEachScenario(bets: LiveBet[], s: LiveState, l: Lambdas, visit: (p: number, scenario: Scenario) => void) {
+  const now = ratesNow(s, l)
+  const [half1, half2] = halvesLeft(s)
+  const part = (share: number): Lambdas => ({ home: now.home * share, away: now.away * share })
+  const first = part(half1 * FIRST_HALF_SHARE)
+  const second = part(half2 * (1 - FIRST_HALF_SHARE))
+  const size = poissonRow(Math.max(first.home + second.home, first.away + second.away) * TRAILING).length
+  const lead = s.homeScore - s.awayScore
+  const shareHome = now.home / (now.home + now.away)
+  const noGoalsYet = s.homeScore + s.awayScore === 0
+  const splitAdvancing = bets.some((b) => b.marketType === "to_qualify")
+
+  const end = (p: number, home: number, away: number, htHomeScore: number, htAwayScore: number) => {
+    const base = { homeScore: home, awayScore: away, htHomeScore, htAwayScore, homeTeam: s.homeTeam, awayTeam: s.awayTeam }
+    const firstGoals: [number, "home" | "away" | null][] =
+      !noGoalsYet ? [[1, s.firstGoal ?? null]] : home + away === 0 ? [[1, null]] : [[shareHome, "home"], [1 - shareHome, "away"]]
+    // A knockout tie level after 90' goes to extra time / penalties: call it a coin flip.
+    const advancing: [number, "home" | "away" | null][] =
+      splitAdvancing && home === away ? [[0.5, "home"], [0.5, "away"]] : [[1, null]]
+    for (const [wg, firstGoalTeam] of firstGoals)
+      for (const [wa, advancingTeam] of advancing) visit(p * wg * wa, { ...base, firstGoalTeam, advancingTeam })
+  }
+
+  const atBreak = playOn(noGoals(size), lead, first)
+  // Only half-time bets care how the goals split between the halves while the first is on.
+  if (half1 === 0 || !bets.some((b) => b.marketType === "h2h_h1")) {
+    forEachCell(playOn(atBreak, lead, second), (p, h, a) =>
+      end(p, s.homeScore + h, s.awayScore + a, s.htHome ?? s.homeScore, s.htAway ?? s.awayScore)
+    )
+    return
+  }
+  const afterBreak = new Map<number, GoalGrid>()
+  forEachCell(atBreak, (p1, h1, a1) => {
+    const ahead = lead + h1 - a1
+    if (!afterBreak.has(ahead)) afterBreak.set(ahead, playOn(noGoals(size), ahead, second))
+    const htHome = s.homeScore + h1
+    const htAway = s.awayScore + a1
+    forEachCell(afterBreak.get(ahead)!, (p2, h2, a2) => end(p1 * p2, htHome + h2, htAway + a2, htHome, htAway))
+  })
 }
 
 function settleIn(bet: LiveBet, scenario: Scenario): boolean | null {
@@ -175,7 +253,7 @@ function settleIn(bet: LiveBet, scenario: Scenario): boolean | null {
 export function rawLiveProbability(bet: LiveBet, s: LiveState, l: Lambdas): number | null {
   let pWin = 0
   let pKnown = 0
-  forEachScenario(s, l, bet.marketType === "to_qualify", (p, scenario) => {
+  forEachScenario([bet], s, l, (p, scenario) => {
     const r = settleIn(bet, scenario)
     if (r === null) return
     pKnown += p
@@ -197,7 +275,7 @@ export interface JointOutcome {
 export function rawJointProbability(a: LiveBet, b: LiveBet, s: LiveState, l: Lambdas): JointOutcome | null {
   const sum = { both: 0, onlyA: 0, onlyB: 0, neither: 0 }
   let pKnown = 0
-  forEachScenario(s, l, a.marketType === "to_qualify" || b.marketType === "to_qualify", (p, scenario) => {
+  forEachScenario([a, b], s, l, (p, scenario) => {
     const ra = settleIn(a, scenario)
     const rb = settleIn(b, scenario)
     if (ra === null || rb === null) return
@@ -244,7 +322,7 @@ export function liveBetProbability(bet: LiveBet, s: LiveState, l: Lambdas): numb
   const now = rawLiveProbability(bet, s, l)
   if (now === null) return null
   if (s.finished || s.regulationOver || now <= 0.0005 || now >= 0.9995) return now
-  const atKickoff = rawLiveProbability(bet, { ...s, homeScore: 0, awayScore: 0, minute: 0, stoppage: null, regulationOver: false, htHome: null, htAway: null, firstGoal: null, finished: false }, l)
+  const atKickoff = rawLiveProbability(bet, { ...s, homeScore: 0, awayScore: 0, minute: 0, stoppage: null, regulationOver: false, homeReds: 0, awayReds: 0, htHome: null, htAway: null, firstGoal: null, finished: false }, l)
   if (atKickoff === null || !(bet.coefficient > 1)) return now
   const bookmaker = clampP(1 / bet.coefficient)
   const remaining = 1 - Math.max(0, Math.min(90, s.minute)) / 90

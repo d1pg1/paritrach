@@ -14,6 +14,7 @@
 //   3. this season's hit rate                           – shrunk to (2)
 //   4. recent form (last FORM_WINDOW bets)              – shrunk to (3), 10% weight
 //   5. their record on bets involving each of the two clubs playing – shrunk to (4)
+// The result is averaged with the hit rate implied by the odds the player usually takes.
 // Once a match kicks off and the pick is visible, the bookmaker's implied probability of
 // the chosen selection (1 / coefficient) takes over most of the weight, and a settled pick
 // is simply 1 or 0. Past meetings between the two players nudge the final numbers a little
@@ -29,6 +30,8 @@ const PRIOR_SEASON = 60
 const PRIOR_FORM = 12
 const PRIOR_CLUB = 40
 const FORM_WEIGHT = 0.1
+const PRIOR_USUAL_ODDS = 15
+const PRIOR_EDGE = 300
 
 /** (successes + k·prior) / (n + k): pulls small samples toward the prior. */
 export function shrink(successes: number, n: number, prior: number, k: number): number {
@@ -70,6 +73,25 @@ export function teamAdjustedRate(skill: number, home: Record2, away: Record2): n
 export function impliedProbability(coefficient: number): number | null {
   if (!Number.isFinite(coefficient) || coefficient <= 1) return null
   return clamp(1 / coefficient, 0.02, 0.98)
+}
+
+/** Settled bets with recorded odds: how many, the sum of 1 / coefficient, and how many won. */
+export interface PricedRecord {
+  count: number
+  impliedSum: number
+  wins: number
+}
+
+/**
+ * Hit rate suggested by the odds a player usually takes: someone who backs 1.45 wins more
+ * often than someone who backs 2.20. Null until the league has enough bets with odds.
+ */
+export function usualOddsRate(player: PricedRecord, league: PricedRecord): number | null {
+  if (league.count < 100) return null
+  const usual = shrink(player.impliedSum, player.count, league.impliedSum / league.count, PRIOR_USUAL_ODDS)
+  // How much our players as a group beat (or miss) the odds, trusted only as data grows.
+  const edge = (league.wins - league.impliedSum) / (league.count + PRIOR_EDGE)
+  return clamp(usual + edge, 0.05, 0.95)
 }
 
 export type PickState =

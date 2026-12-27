@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { findEspnEventForMatch, teamNamesLooselyMatch, type EspnEvent } from "./espn"
+import { findEspnEventForMatch, teamNamesLooselyMatch, type EspnEvent, parseRedCards } from "./espn"
 
 function event(id: string, home: string, away: string): EspnEvent {
   return {
@@ -56,5 +56,23 @@ describe("teamNamesLooselyMatch", () => {
 
   it("ignores generic short words like FC", () => {
     expect(teamNamesLooselyMatch("FC", "FC Barcelona")).toBe(false)
+  })
+})
+
+describe("parseRedCards", () => {
+  it("counts red cards per side and ignores yellows", () => {
+    const card = (id: string, redCard: boolean) => ({ scoringPlay: false, ownGoal: false, penaltyKick: false, redCard, clock: { displayValue: "50'" }, team: { id } })
+    const event = {
+      id: "1", name: "", date: "",
+      status: { type: { name: "STATUS_SECOND_HALF", completed: false } },
+      competitions: [{
+        competitors: [
+          { homeAway: "home" as const, team: { id: "10", displayName: "A" }, score: "0" },
+          { homeAway: "away" as const, team: { id: "20", displayName: "B" }, score: "0" },
+        ],
+        details: [card("10", false), card("20", true), card("20", true), card("10", true)],
+      }],
+    }
+    expect(parseRedCards(event)).toEqual({ homeReds: 1, awayReds: 2 })
   })
 })

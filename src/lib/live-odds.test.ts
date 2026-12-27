@@ -86,6 +86,28 @@ describe("two bets on the same match", () => {
   })
 })
 
+describe("match events", () => {
+  const p = (bet: typeof chelsea, o: Partial<LiveState>) => liveBetProbability(bet, game({ minute: 50, ...o }), DEFAULT_LAMBDAS)!
+  it("a red card hurts the side that got it and helps the other", () => {
+    expect(p(chelsea, { homeReds: 1 })).toBeLessThan(p(chelsea, {}))
+    expect(p(villa, { homeReds: 1 })).toBeGreaterThan(p(villa, {}))
+    expect(p(chelsea, { awayReds: 1 })).toBeGreaterThan(p(chelsea, {}))
+  })
+  it("a trailing team scores more than a leading one", () => {
+    const even = { home: 1.3, away: 1.3 }
+    const next = (selection: string) =>
+      rawLiveProbability({ marketType: "team_totals", selection, line: selection.includes("Chelsea") ? 1.5 : 0.5, coefficient: 2 }, game({ homeScore: 1, minute: 60, firstGoal: "home" }), even)!
+    expect(next("Aston Villa Over")).toBeGreaterThan(next("Chelsea Over"))
+  })
+  it("gives half-time and full-time bets one consistent set of scores", () => {
+    const ht = { marketType: "h2h_h1", selection: "1", line: null, coefficient: 2.4 }
+    const s = game({ minute: 20 })
+    const j = rawJointProbability(ht, chelsea, s, DEFAULT_LAMBDAS)!
+    expect(j.both + j.onlyB).toBeCloseTo(rawLiveProbability(chelsea, s, DEFAULT_LAMBDAS)!, 3)
+    expect(j.both + j.onlyA + j.onlyB + j.neither).toBeCloseTo(1)
+  })
+})
+
 describe("fitLambdas", () => {
   it("makes the favourite score more", () => {
     const l = fitLambdas({
