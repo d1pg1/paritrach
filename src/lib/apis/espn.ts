@@ -60,6 +60,7 @@ export interface EspnDetail {
   ownGoal: boolean
   penaltyKick: boolean
   redCard?: boolean
+  shootout?: boolean
   clock: { displayValue: string }
   team: { id: string }
   athletesInvolved?: { displayName: string }[]
@@ -233,6 +234,38 @@ export function parseScores(event: EspnEvent): {
     awayScore: parseInt(away?.score ?? "0", 10),
     completed: event.status.type.completed,
   }
+}
+
+export interface TimelineEvent {
+  kind: "goal" | "red"
+  side: "home" | "away"
+  /** Match clock: "45'+2'" is minute 45, added 2. */
+  minute: number
+  added: number
+}
+
+export interface MatchTimeline {
+  events: TimelineEvent[]
+  /** Minutes of second-half stoppage time on the final clock, when known. */
+  stoppage: number | null
+}
+
+const parseClock = (clock: string | undefined) => {
+  const m = clock?.match(/^(\d+)'?(?:\s*\+\s*(\d+))?/)
+  return m ? { minute: Number(m[1]), added: Number(m[2] ?? 0) } : null
+}
+
+/** Goals (own goals count for the side that benefits) and red cards with their minutes. */
+export function parseTimeline(event: EspnEvent): MatchTimeline {
+  const comp = event.competitions[0]
+  const homeId = comp?.competitors.find((c) => c.homeAway === "home")?.team.id
+  const events = (comp?.details ?? []).flatMap((d): TimelineEvent[] => {
+    const clock = parseClock(d.clock?.displayValue)
+    if (!clock || d.shootout || (!d.scoringPlay && !d.redCard)) return []
+    return [{ kind: d.scoringPlay ? "goal" : "red", side: d.team?.id === homeId ? "home" : "away", ...clock }]
+  })
+  const final = parseClock(event.status.displayClock)
+  return { events, stoppage: final?.minute === 90 ? final.added : null }
 }
 
 /** Players sent off so far, per side. */

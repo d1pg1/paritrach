@@ -439,6 +439,11 @@
     }
   },
   "matchup": {
+    "historyTitle": "How the chances changed",
+    "openDuel": "Open duel page",
+    "historyEmpty": "The chart starts at the first kick-off.",
+    "historyError": "Couldn’t load the chart.",
+    "redCard": "red card",
     "correctOf": "correct of {count}",
     "chances": "Chance to win the round",
     "live": "live",

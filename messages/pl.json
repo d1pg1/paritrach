@@ -435,6 +435,11 @@
     }
   },
   "matchup": {
+    "historyTitle": "Jak zmieniały się szanse",
+    "openDuel": "Otwórz stronę pojedynku",
+    "historyEmpty": "Wykres zacznie się od pierwszego gwizdka.",
+    "historyError": "Nie udało się wczytać wykresu.",
+    "redCard": "czerwona kartka",
     "correctOf": "trafione z {count}",
     "chances": "Szanse na wygranie kolejki",
     "live": "live",

@@ -2,7 +2,17 @@ import { db } from "@/lib/db"
 import { getAllMeetings, getAllSettledBets } from "@/lib/matchup-data"
 import { computePairOutlook, type OutlookMatch } from "@/lib/matchup"
 import { estimateClock, fitLambdas } from "@/lib/live-odds"
-import { competitionToEspnSlugs, fetchResultsByDate, findEspnEventForMatch, parseRedCards, parseScores, type EspnEvent } from "@/lib/apis/espn"
+import {
+  competitionToEspnSlugs,
+  fetchResultsByDate,
+  findEspnEventForMatch,
+  parseRedCards,
+  parseScores,
+  parseTimeline,
+  type EspnEvent,
+  type MatchTimeline,
+} from "@/lib/apis/espn"
+import { buildChanceHistory, type ChanceHistory } from "@/lib/chance-history"
 import { pairKey, type PairChances } from "@/lib/pair-key"
 
 export interface LiveOverride {
@@ -34,14 +44,19 @@ export function overridesFromEvents(
   return overrides
 }
 
+interface EspnLookup {
+  id: string
+  homeTeam: string
+  awayTeam: string
+  startTime: Date
+  competition: string | null
+}
+
 /**
- * Live state for a page render, so it opens with the same numbers the live polling shows.
- * Shared between visitors for 30 seconds; without ESPN the page falls back to the stored score.
+ * ESPN events of the matches' days. Cached only for finished rounds: Next answers from an
+ * expired cache entry before refreshing it, so a live match could show a long-gone score.
  */
-async function fetchOverrides(
-  matches: { id: string; homeTeam: string; awayTeam: string; startTime: Date; competition: string | null }[]
-): Promise<Map<string, LiveOverride> | undefined> {
-  if (matches.length === 0) return undefined
+async function fetchEvents(matches: EspnLookup[], finished: boolean): Promise<EspnEvent[]> {
   const days = new Map(
     matches.flatMap((m) => {
       const date = m.startTime.toISOString().slice(0, 10)
@@ -50,10 +65,22 @@ async function fetchOverrides(
   )
   const results = await Promise.allSettled(
     [...days.values()].map(({ date, slug }) =>
-      fetchResultsByDate(new Date(date), slug, { next: { revalidate: 30 }, signal: AbortSignal.timeout(3000) })
+      fetchResultsByDate(new Date(date), slug, {
+        ...(finished ? { next: { revalidate: 86_400 } } : { cache: "no-store" }),
+        signal: AbortSignal.timeout(3000),
+      })
     )
   )
-  return overridesFromEvents(matches, results.flatMap((r) => (r.status === "fulfilled" ? r.value : [])))
+  return results.flatMap((r) => (r.status === "fulfilled" ? r.value : []))
+}
+
+/**
+ * Live state for a page render, so it opens with the same numbers the live polling shows.
+ * Without ESPN the page falls back to the stored score.
+ */
+async function fetchOverrides(matches: EspnLookup[]): Promise<Map<string, LiveOverride> | undefined> {
+  if (matches.length === 0) return undefined
+  return overridesFromEvents(matches, await fetchEvents(matches, false))
 }
 
 /** Round matches with everything the outlook needs, including the in-play state of started matches. */
@@ -148,4 +175,43 @@ export async function computeRoundChances(
     chances[pairKey(a, b)] = computePairOutlook({ aId: a, bId: b, matches, allBets, allMeetings, seasonId, roundMatchIds }).percent
   }
   return chances
+}
+
+/** The course of one duel's chances through the round, for the chart on the round page. */
+export async function loadChanceHistory(
+  round: { id: string; seasonId: string | null; status: string },
+  aId: string,
+  bId: string
+): Promise<ChanceHistory> {
+  const now = new Date()
+  const over = round.status === "RESULTS"
+  const started = await db.match.findMany({
+    where: { roundId: round.id, isEligible: true, startTime: { lte: now } },
+    select: { id: true, homeTeam: true, awayTeam: true, startTime: true, competition: true, status: true },
+  })
+  // One ESPN answer for both the curve and its last point, so they can't disagree.
+  const events = await fetchEvents(started, over)
+  const overrides = overridesFromEvents(started.filter((m) => m.status !== "FINAL"), events)
+  const [matches, allBets, allMeetings] = await Promise.all([
+    loadOutlookMatches(round.id, [aId, bId], overrides, now),
+    getAllSettledBets(),
+    getAllMeetings(),
+  ])
+  const timelines = new Map<string, MatchTimeline>()
+  for (const m of started) {
+    const event = findEspnEventForMatch(events, m.homeTeam, m.awayTeam)
+    if (event) timelines.set(m.id, parseTimeline(event))
+  }
+  // A finished round is replayed with what was known when it began.
+  const kickOff = matches[0]?.startTime ?? now
+  return buildChanceHistory({
+    aId,
+    bId,
+    matches,
+    timelines,
+    allBets: over ? allBets.filter((b) => b.startTime < kickOff) : allBets,
+    allMeetings: over ? allMeetings.filter((m) => m.date < kickOff) : allMeetings,
+    seasonId: round.seasonId,
+    now,
+  })
 }

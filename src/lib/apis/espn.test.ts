@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { findEspnEventForMatch, teamNamesLooselyMatch, type EspnEvent, parseRedCards } from "./espn"
+import { findEspnEventForMatch, teamNamesLooselyMatch, type EspnEvent, parseRedCards, parseTimeline } from "./espn"
 
 function event(id: string, home: string, away: string): EspnEvent {
   return {
@@ -74,5 +74,33 @@ describe("parseRedCards", () => {
       }],
     }
     expect(parseRedCards(event)).toEqual({ homeReds: 1, awayReds: 2 })
+  })
+})
+
+describe("parseTimeline", () => {
+  it("reads goals and red cards with stoppage time, skipping cards and shootouts", () => {
+    const detail = (id: string, clock: string, o: object) => ({ scoringPlay: false, ownGoal: false, penaltyKick: false, clock: { displayValue: clock }, team: { id }, ...o })
+    const base = event("1", "A", "B")
+    const [home, away] = base.competitions[0].competitors.map((c) => c.team.id)
+    const timeline = parseTimeline({
+      ...base,
+      status: { type: { name: "STATUS_FULL_TIME", completed: true }, displayClock: "90'+4'" },
+      competitions: [{
+        ...base.competitions[0],
+        details: [
+          detail(home, "45'+2'", { scoringPlay: true }),
+          detail(away, "50'", {}),
+          detail(away, "60'", { redCard: true }),
+          detail(away, "120'", { scoringPlay: true, shootout: true }),
+        ],
+      }],
+    })
+    expect(timeline).toEqual({
+      stoppage: 4,
+      events: [
+        { kind: "goal", side: "home", minute: 45, added: 2 },
+        { kind: "red", side: "away", minute: 60, added: 0 },
+      ],
+    })
   })
 })
