@@ -5,6 +5,7 @@
 import { estimateClock, type LiveState } from "@/lib/live-odds"
 import { computePairOutlook, type OutlookMatch } from "@/lib/matchup"
 import type { HistoryBet, Meeting } from "@/lib/matchup-data"
+import { settleBet } from "@/lib/settlement"
 import type { MatchTimeline, TimelineEvent } from "@/lib/apis/espn"
 
 const MINUTE = 60_000
@@ -12,6 +13,8 @@ const STEP_MINUTES = 3
 /** Kick-off to final whistle when the real length is unknown: 90' + break + stoppage. */
 const TYPICAL_LENGTH = 112
 const SECOND_HALF_OFFSET = 17
+/** Smallest change, in percentage points, that counts as an event moving the chances. */
+const NOTICEABLE = 0.5
 
 export interface ChancePoint {
   /** Milliseconds since the epoch. */
@@ -32,11 +35,29 @@ export interface ChanceMarker {
   /** Score after the event. */
   homeScore: number
   awayScore: number
+  /** Whether it moved this duel's chances; false when neither bet cared or all was decided. */
+  matters: boolean
+}
+
+/** The moment a bet was won or lost for good, which can be well before the final whistle. */
+export interface BetResult {
+  t: number
+  player: "a" | "b"
+  won: boolean
+  marketType: string
+  selection: string
+  line: number | null
+  homeTeam: string
+  awayTeam: string
+  /** Score at that moment. */
+  homeScore: number
+  awayScore: number
 }
 
 export interface ChanceHistory {
   points: ChancePoint[]
   markers: ChanceMarker[]
+  results: BetResult[]
   /** Stretches of time with at least one match on; the chart leaves out the gaps between them. */
   windows: { start: number; end: number }[]
   kickoffs: { t: number; homeTeam: string; awayTeam: string }[]
@@ -94,6 +115,79 @@ function matchAt({ match, start, end, finished, events }: Playback, t: number): 
   return { ...match, bets, live: { state, lambdas: match.live.lambdas } }
 }
 
+type OutlookBet = OutlookMatch["bets"][number]
+
+/** Result of a bet that no further goal can change, or null while it is still open. */
+function decidedResult(bet: OutlookBet, s: LiveState): boolean | null {
+  if (!bet.marketType || bet.selection === undefined) return null
+  const firstHalfOn = s.minute < 45 || (s.minute === 45 && s.stoppage != null)
+  if (bet.marketType === "h2h_h1" && firstHalfOn) return null
+  if (bet.marketType === "first_goal" && s.homeScore + s.awayScore === 0) return null
+  let result: boolean | null = null
+  for (let home = 0; home <= 8; home++)
+    for (let away = 0; away <= 8; away++) {
+      const r = settleBet({
+        marketType: bet.marketType,
+        selection: bet.selection,
+        line: bet.line ?? null,
+        homeScore: s.homeScore + home,
+        awayScore: s.awayScore + away,
+        htHomeScore: s.htHome,
+        htAwayScore: s.htAway,
+        homeTeam: s.homeTeam,
+        awayTeam: s.awayTeam,
+        firstGoalTeam: s.firstGoal,
+      })
+      if (r === null || (result !== null && r !== result)) return null
+      result = r
+    }
+  return result
+}
+
+function resultOf(p: Playback, player: "a" | "b", userId: string): BetResult | null {
+  const bet = p.match.bets.find((b) => b.userId === userId)
+  if (!bet?.marketType || bet.selection === undefined) return null
+  const make = (t: number, won: boolean, s: LiveState): BetResult => ({
+    t,
+    player,
+    won,
+    marketType: bet.marketType!,
+    selection: bet.selection!,
+    line: bet.line ?? null,
+    homeTeam: s.homeTeam,
+    awayTeam: s.awayTeam,
+    homeScore: s.homeScore,
+    awayScore: s.awayScore,
+  })
+
+  // Only a goal or the break can decide a bet early.
+  const goals = (p.events ?? []).filter((e) => e.kind === "goal")
+  const halfTime = Math.max(p.start + 48 * MINUTE, ...goals.filter((e) => e.minute <= 45).map((e) => e.t))
+  const moments = [...goals.map((e) => e.t), halfTime].sort((x, y) => x - y)
+  for (const t of moments) {
+    if (t > p.end) break
+    const state = matchAt({ ...p, end: Infinity }, t).live?.state
+    const won = state ? decidedResult(bet, state) : null
+    // The official settlement wins over the goal list, should the two ever disagree.
+    if (won !== null && (bet.isWinner === null || bet.isWinner === won)) return make(t, won, state!)
+  }
+
+  const final = p.match.live?.state
+  if (!p.finished || !final) return null
+  const won =
+    bet.isWinner ??
+    settleBet({
+      ...final,
+      marketType: bet.marketType,
+      selection: bet.selection,
+      line: bet.line ?? null,
+      htHomeScore: final.htHome,
+      htAwayScore: final.htAway,
+      firstGoalTeam: final.firstGoal,
+    })
+  return won === null ? null : make(p.end, won, final)
+}
+
 export function buildChanceHistory(params: {
   aId: string
   bId: string
@@ -109,7 +203,7 @@ export function buildChanceHistory(params: {
     .filter((m) => m.startTime.getTime() <= now)
     .map((m) => playbackOf(m, params.timelines.get(m.id), now))
     .sort((a, b) => a.start - b.start)
-  if (played.length === 0) return { points: [], markers: [], windows: [], kickoffs: [], live: false }
+  if (played.length === 0) return { points: [], markers: [], results: [], windows: [], kickoffs: [], live: false }
 
   const windows: { start: number; end: number }[] = []
   for (const { start, end } of played) {
@@ -128,6 +222,11 @@ export function buildChanceHistory(params: {
   const replay = (t: number) =>
     at(t, params.matches.map((m) => (byId.has(m.id) ? matchAt(byId.get(m.id)!, t) : m)))
 
+  const results = played
+    .flatMap((p) => [resultOf(p, "a", params.aId), resultOf(p, "b", params.bId)])
+    .filter((r) => r !== null)
+    .sort((x, y) => x.t - y.t)
+
   // Everything that makes the line jump gets a point right before it and one right at it.
   const jumps = played.flatMap((p) => [p.start, ...(p.finished ? [p.end] : []), ...(p.events ?? []).map((e) => e.t)])
   const times = new Set<number>()
@@ -136,6 +235,7 @@ export function buildChanceHistory(params: {
     times.add(end)
   }
   for (const t of jumps) times.add(t - 1).add(t)
+  for (const { t } of results) times.add(t)
   const live = played.some((p) => !p.finished)
   const points = [...times].sort((a, b) => a - b).filter((t) => t <= now).map(replay)
   // While a match is on, end on the exact figure the duel card shows.
@@ -145,7 +245,21 @@ export function buildChanceHistory(params: {
     points.push(current)
   }
 
-  const markers = played.flatMap(({ match, events }) => {
+  // An event is judged on its own: the chances at that moment against the same moment without
+  // it. Comparing neighbouring points would mix up goals scored in the same minute.
+  const matters = (p: Playback, event: TimelineEvent & { t: number }) => {
+    const { t } = event
+    // A goal in the last minute coincides with the final whistle; look just before the bets settle.
+    const open = { ...p, end: t + 1 }
+    const chances = (played: Playback) =>
+      at(t, params.matches.map((m) => (m.id === p.match.id ? matchAt(played, t) : byId.has(m.id) ? matchAt(byId.get(m.id)!, t) : m)))
+    const withIt = chances(open)
+    const without = chances({ ...open, events: p.events!.filter((e) => e !== event) })
+    return (["win", "draw", "loss"] as const).some((k) => Math.abs(withIt[k] - without[k]) >= NOTICEABLE)
+  }
+
+  const markers = played.flatMap((p) => {
+    const { match, events } = p
     let homeScore = 0
     let awayScore = 0
     return (events ?? []).map((e): ChanceMarker => {
@@ -154,13 +268,24 @@ export function buildChanceHistory(params: {
         else awayScore++
       }
       const minute = e.added > 0 ? `${e.minute}+${e.added}'` : `${e.minute}'`
-      return { t: e.t, kind: e.kind, minute, side: e.side, homeTeam: match.homeTeam, awayTeam: match.awayTeam, homeScore, awayScore }
+      return {
+        t: e.t,
+        kind: e.kind,
+        minute,
+        side: e.side,
+        homeTeam: match.homeTeam,
+        awayTeam: match.awayTeam,
+        homeScore,
+        awayScore,
+        matters: matters(p, e),
+      }
     })
   })
 
   return {
     points,
     markers: markers.sort((a, b) => a.t - b.t),
+    results,
     windows,
     kickoffs: played.map((p) => ({ t: p.start, homeTeam: p.match.homeTeam, awayTeam: p.match.awayTeam })),
     live,

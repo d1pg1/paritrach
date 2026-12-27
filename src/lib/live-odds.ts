@@ -233,6 +233,11 @@ function forEachScenario(bets: LiveBet[], s: LiveState, l: Lambdas, visit: (p: n
     )
     return
   }
+  // First-half bets alone are settled at the break; what follows doesn't matter to them.
+  if (bets.every((b) => b.marketType === "h2h_h1")) {
+    forEachCell(atBreak, (p, h, a) => end(p, s.homeScore + h, s.awayScore + a, s.homeScore + h, s.awayScore + a))
+    return
+  }
   const afterBreak = new Map<number, GoalGrid>()
   forEachCell(atBreak, (p1, h1, a1) => {
     const ahead = lead + h1 - a1
@@ -314,6 +319,22 @@ const logit = (p: number) => Math.log(p / (1 - p))
 const sigmoid = (x: number) => 1 / (1 + Math.exp(-x))
 const clampP = (p: number) => Math.min(0.999, Math.max(0.001, p))
 
+// The kick-off price never changes during a match, but is needed at every step of it.
+const kickoffCache = new WeakMap<Lambdas, Map<string, number | null>>()
+
+/** Raw model probability of the bet before a ball was kicked. */
+function kickoffProbability(bet: LiveBet, s: LiveState, l: Lambdas): number | null {
+  let known = kickoffCache.get(l)
+  if (!known) kickoffCache.set(l, (known = new Map()))
+  const key = JSON.stringify([bet.marketType, bet.selection, bet.line, s.homeTeam, s.awayTeam])
+  let p = known.get(key)
+  if (p === undefined) {
+    p = rawLiveProbability(bet, { homeTeam: s.homeTeam, awayTeam: s.awayTeam, homeScore: 0, awayScore: 0, minute: 0 }, l)
+    known.set(key, p)
+  }
+  return p
+}
+
 /**
  * Live probability, calibrated so that at kick-off it equals the bookmaker's price for this
  * exact selection; the calibration fades out as the match runs down.
@@ -322,7 +343,7 @@ export function liveBetProbability(bet: LiveBet, s: LiveState, l: Lambdas): numb
   const now = rawLiveProbability(bet, s, l)
   if (now === null) return null
   if (s.finished || s.regulationOver || now <= 0.0005 || now >= 0.9995) return now
-  const atKickoff = rawLiveProbability(bet, { ...s, homeScore: 0, awayScore: 0, minute: 0, stoppage: null, regulationOver: false, homeReds: 0, awayReds: 0, htHome: null, htAway: null, firstGoal: null, finished: false }, l)
+  const atKickoff = kickoffProbability(bet, s, l)
   if (atKickoff === null || !(bet.coefficient > 1)) return now
   const bookmaker = clampP(1 / bet.coefficient)
   const remaining = 1 - Math.max(0, Math.min(90, s.minute)) / 90
