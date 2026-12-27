@@ -14,6 +14,12 @@ export interface Lambdas {
   away: number
 }
 
+/** Share of goals scored before the break (42% in our own rounds, about 45% in general). */
+const FIRST_HALF_SHARE = 0.45
+/** Half lengths including typical stoppage time. */
+const FIRST_HALF_MINUTES = 47
+const SECOND_HALF_MINUTES = 51
+
 export const DEFAULT_LAMBDAS: Lambdas = { home: 1.45, away: 1.15 }
 
 function poisson(k: number, l: number): number {
@@ -96,6 +102,10 @@ export interface LiveState {
   awayScore: number
   /** Regulation minute, 0–90 (stoppage time clamps to 45 / 90). */
   minute: number
+  /** Minutes of stoppage time already played in the current half; null outside stoppage time. */
+  stoppage?: number | null
+  /** 90 minutes plus stoppage are over (extra time, penalties), so basic markets are decided. */
+  regulationOver?: boolean
   /** Half-time score once the first half is over (if known). */
   htHome?: number | null
   htAway?: number | null
@@ -104,18 +114,28 @@ export interface LiveState {
   finished?: boolean
 }
 
+/** Share of each half's goals still to come. An unfinished half always has at least a minute left. */
+function halvesLeft(s: LiveState): [number, number] {
+  if (s.finished || s.regulationOver) return [0, 0]
+  const minute = Math.max(0, Math.min(90, s.minute))
+  const stoppage = s.stoppage ?? 0
+  const left = (played: number, length: number) => Math.max(1, length - played) / length
+  if (minute < 45 || (minute === 45 && s.stoppage != null)) return [left(minute + stoppage, FIRST_HALF_MINUTES), 1]
+  return [0, left(minute - 45 + stoppage, SECOND_HALF_MINUTES)]
+}
+
 type Scenario = Omit<BetContext, "marketType" | "selection" | "line">
 
 /** Calls `visit` with every way the match can still end and that ending's probability. */
 function forEachScenario(s: LiveState, l: Lambdas, splitAdvancing: boolean, visit: (p: number, scenario: Scenario) => void) {
-  const minute = Math.max(0, Math.min(90, s.minute))
-  const left1 = s.finished ? 0 : Math.max(0, 45 - minute) / 90
-  const left2 = s.finished ? 0 : (90 - Math.max(45, minute)) / 90
+  const [half1, half2] = halvesLeft(s)
+  const left1 = half1 * FIRST_HALF_SHARE
+  const left2 = half2 * (1 - FIRST_HALF_SHARE)
   const h1 = poissonRow(l.home * left1)
   const a1 = poissonRow(l.away * left1)
   const h2 = poissonRow(l.home * left2)
   const a2 = poissonRow(l.away * left2)
-  const firstHalfOver = minute >= 45 || s.finished
+  const firstHalfOver = half1 === 0
   const shareHome = l.home / (l.home + l.away)
   const noGoalsYet = s.homeScore + s.awayScore === 0
 
@@ -223,23 +243,38 @@ const clampP = (p: number) => Math.min(0.999, Math.max(0.001, p))
 export function liveBetProbability(bet: LiveBet, s: LiveState, l: Lambdas): number | null {
   const now = rawLiveProbability(bet, s, l)
   if (now === null) return null
-  if (s.finished || now <= 0.0005 || now >= 0.9995) return now
-  const atKickoff = rawLiveProbability(bet, { ...s, homeScore: 0, awayScore: 0, minute: 0, htHome: null, htAway: null, firstGoal: null, finished: false }, l)
+  if (s.finished || s.regulationOver || now <= 0.0005 || now >= 0.9995) return now
+  const atKickoff = rawLiveProbability(bet, { ...s, homeScore: 0, awayScore: 0, minute: 0, stoppage: null, regulationOver: false, htHome: null, htAway: null, firstGoal: null, finished: false }, l)
   if (atKickoff === null || !(bet.coefficient > 1)) return now
-  const bookmaker = clampP((1 / bet.coefficient) * 1.06)
+  const bookmaker = clampP(1 / bet.coefficient)
   const remaining = 1 - Math.max(0, Math.min(90, s.minute)) / 90
   return sigmoid(logit(clampP(now)) + (logit(bookmaker) - logit(clampP(atKickoff))) * remaining)
 }
 
-/** Regulation minute from ESPN's clock when available, otherwise estimated from kick-off time. */
-export function estimateMinute(startTime: Date, now: Date, statusName?: string | null, displayClock?: string | null): number {
-  if (statusName === "STATUS_HALFTIME") return 45
-  if (statusName === "STATUS_FULL_TIME" || statusName === "STATUS_FINAL") return 90
-  const fromClock = displayClock ? parseInt(displayClock, 10) : NaN
-  if (Number.isFinite(fromClock) && fromClock > 0) return Math.min(90, fromClock)
+export type MatchClock = Pick<LiveState, "minute" | "stoppage" | "regulationOver">
+
+/** Match clock from ESPN when available, otherwise estimated from kick-off time. */
+export function estimateClock(startTime: Date, now: Date, statusName?: string | null, displayClock?: string | null): MatchClock {
+  const clock = (minute: number, stoppage: number | null = null, regulationOver = false): MatchClock => ({ minute, stoppage, regulationOver })
+  if (statusName === "STATUS_HALFTIME") return clock(45)
+  if (statusName && /FULL_TIME|FINAL|END_OF_REGULATION|EXTRA|OVERTIME|SHOOTOUT/.test(statusName)) return clock(90, null, true)
+
+  // "67'", or "45'+2'" / "90'+4'" in stoppage time. Past 90 without a plus is extra time.
+  const parsed = displayClock?.match(/^(\d+)'?(?:\s*\+\s*(\d+))?/)
+  const base = parsed ? Number(parsed[1]) : 0
+  if (base > 0) {
+    const added = Number(parsed![2] ?? 0)
+    if (statusName === "STATUS_FIRST_HALF" && base >= 45) return clock(45, base - 45 + added)
+    if (statusName === "STATUS_SECOND_HALF" && base >= 90) return clock(90, base - 90 + added)
+    if (base > 90) return clock(90, null, true)
+    return clock(base, base === 45 || base === 90 ? added : null)
+  }
+
   const elapsed = (now.getTime() - startTime.getTime()) / 60000
-  if (elapsed <= 0) return 0
-  if (elapsed <= 47) return Math.min(45, elapsed)
-  if (elapsed <= 62) return 45 // half-time break
-  return Math.min(90, elapsed - 17)
+  if (elapsed <= 0) return clock(0)
+  if (elapsed < 45) return clock(elapsed)
+  if (elapsed <= 47) return clock(45, elapsed - 45)
+  if (elapsed <= 62) return clock(45) // half-time break
+  if (elapsed < 107) return clock(elapsed - 17)
+  return clock(90, elapsed - 107)
 }

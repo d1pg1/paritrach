@@ -447,7 +447,7 @@
     "h2hWins": "wygrane H2H",
     "last10": "10 ostatnich typów",
     "howTitle": "Jak to liczymy?",
-    "howBody": "Dla każdego meczu kolejki szacujemy szansę, że gracz trafi: jego skuteczność od początku, w sezonie i w ostatnich 15 typach (wygładzona, żeby 3 szczęśliwe typy nie dawały 100%), skorygowana o historię typów na te konkretne kluby. Gdy mecz się zaczyna i typ jest widoczny, większą wagę dostaje kurs bukmachera, a rozliczony typ to po prostu 1 albo 0. Potem łączymy wszystkie możliwe wyniki kolejki w szanse na wygraną, remis i porażkę. Przed startem kolejki trochę liczą się wcześniejsze mecze bezpośrednie.",
+    "howBody": "Dla każdego meczu kolejki szacujemy szansę, że gracz trafi: jego skuteczność od początku, w sezonie i w ostatnich 15 typach (wygładzona, żeby 3 szczęśliwe typy nie dawały 100%), skorygowana o historię typów na te konkretne kluby. Gdy mecz się zaczyna i typ jest widoczny, większą wagę dostaje kurs bukmachera, a rozliczony typ to po prostu 1 albo 0. Potem łączymy wszystkie możliwe wyniki kolejki w szanse na wygraną, remis i porażkę. Trochę liczą się też wcześniejsze mecze bezpośrednie, coraz mniej w miarę trwania kolejki.",
     "byMatch": "Mecze",
     "clubNote": "Pod każdym graczem: ile jego typów na mecze tego klubu weszło od początku. „3 z 5” = trafione 3 razy na 5.",
     "meetings": "Mecze bezpośrednie",

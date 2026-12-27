@@ -451,7 +451,7 @@
     "h2hWins": "head-to-head wins",
     "last10": "last 10 picks",
     "howTitle": "How is this calculated?",
-    "howBody": "For each match in the round we estimate the chance a player gets it right: their all-time, season and last-15 hit rates (smoothed so three lucky picks don't read as 100%), adjusted by their history on bets involving these exact clubs. Once a match kicks off and the pick is visible, the bookmaker's odds take most of the weight, and a settled pick is simply 1 or 0. We then combine every possible round outcome into win / draw / loss chances. Before the round starts, past meetings nudge the numbers a little.",
+    "howBody": "For each match in the round we estimate the chance a player gets it right: their all-time, season and last-15 hit rates (smoothed so three lucky picks don't read as 100%), adjusted by their history on bets involving these exact clubs. Once a match kicks off and the pick is visible, the bookmaker's odds take most of the weight, and a settled pick is simply 1 or 0. We then combine every possible round outcome into win / draw / loss chances. Past meetings also nudge the numbers a little, less and less as the round is played.",
     "byMatch": "By match",
     "clubNote": "Under each player: how many of their bets on this club’s matches landed, all time. “3 of 5” = right 3 times out of 5.",
     "meetings": "Head-to-head",

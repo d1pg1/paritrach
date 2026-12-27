@@ -97,6 +97,14 @@ function swingFor(match: OutlookMatch, outlook: MatchOutlook, aId: string, bId: 
   return raw ? fitJoint(raw, outlook.a.p, outlook.b.p) : independent
 }
 
+/** How much of a match is still to be played: 1 before kick-off, 0 once it is decided. */
+function remainingShare(match: OutlookMatch, outlook: MatchOutlook): number {
+  if (outlook.a.state === "unknown" || outlook.b.state === "unknown") return 1
+  if (outlook.a.state !== "visible" && outlook.b.state !== "visible") return 0
+  if (!match.live || match.live.state.finished) return 0
+  return 1 - Math.min(90, match.live.state.minute) / 90
+}
+
 export function computePairOutlook(params: {
   aId: string
   bId: string
@@ -137,7 +145,8 @@ export function computePairOutlook(params: {
   const live = matches.some((m) => m.a.state !== "unknown" || m.b.state !== "unknown")
   const model = compareSwings(matches.map((m, i) => swingFor(params.matches[i], m, params.aId, params.bId)))
   const meetings = tally(meetingsFor(params.allMeetings, params.aId, { opponentId: params.bId }))
-  const raw = live ? model : blendWithMeetings(model, meetings)
+  const remaining = matches.map((m, i) => remainingShare(params.matches[i], m))
+  const raw = blendWithMeetings(model, meetings, remaining.reduce((s, v) => s + v, 0) / Math.max(1, remaining.length))
 
   return {
     percent: toPercentages(raw),

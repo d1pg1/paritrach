@@ -1,7 +1,7 @@
 import { db } from "@/lib/db"
 import { getAllMeetings, getAllSettledBets } from "@/lib/matchup-data"
 import { computePairOutlook, type OutlookMatch } from "@/lib/matchup"
-import { estimateMinute, fitLambdas } from "@/lib/live-odds"
+import { estimateClock, fitLambdas } from "@/lib/live-odds"
 import { pairKey, type PairChances } from "@/lib/pair-key"
 
 export interface LiveOverride {
@@ -58,7 +58,7 @@ export async function loadOutlookMatches(
             awayTeam: m.awayTeam,
             homeScore,
             awayScore,
-            minute: finished ? 90 : estimateMinute(m.startTime, now, o?.statusName, o?.displayClock),
+            ...(finished ? { minute: 90 } : estimateClock(m.startTime, now, o?.statusName, o?.displayClock)),
             htHome: m.htHomeScore,
             htAway: m.htAwayScore,
             firstGoal: first,

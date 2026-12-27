@@ -95,3 +95,26 @@ describe("computePairOutlook with different bets on one match", () => {
     expect(outlook([match("m1", {}, { selection: "Under" })], before).draw).toBeGreaterThan(0)
   })
 })
+
+describe("past meetings", () => {
+  const past = [1, 2, 3, 4, 5].map((i) => ({
+    roundId: `r${i}`, roundName: "", seasonId: "s", seasonName: "", date: before, a: "a", b: "b", correctA: 2, correctB: 0,
+  }))
+  const nudge = (now: Date, minute: number) => {
+    const live = now < kickOff ? null : {
+      state: { homeTeam: "Aston Villa", awayTeam: "Leeds United", homeScore: 0, awayScore: 0, minute },
+      lambdas: DEFAULT_LAMBDAS,
+    }
+    const matches = [{ ...match("m1", {}, { selection: "Under", coefficient: 1.8 }), live }]
+    const run = (allMeetings: typeof past) =>
+      computePairOutlook({ aId: "a", bId: "b", matches, allBets: [], allMeetings, seasonId: null, roundMatchIds: new Set(["m1"]), now }).raw
+    const [w, wo] = [run(past), run([])]
+    // Strength of the nudge, whatever the underlying chances are.
+    return Math.log(w.win / w.loss) - Math.log(wo.win / wo.loss)
+  }
+
+  it("keep their weight through kick-off and then fade", () => {
+    expect(nudge(kickOff, 0)).toBeCloseTo(nudge(before, 0))
+    expect(nudge(during, 45)).toBeCloseTo(nudge(before, 0) / 2)
+  })
+})

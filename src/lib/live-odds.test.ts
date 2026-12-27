@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { DEFAULT_LAMBDAS, estimateMinute, fitJoint, fitLambdas, liveBetProbability, rawJointProbability, rawLiveProbability, type LiveState } from "./live-odds"
+import { DEFAULT_LAMBDAS, estimateClock, fitJoint, fitLambdas, liveBetProbability, rawJointProbability, rawLiveProbability, type LiveState } from "./live-odds"
 
 const game = (o: Partial<LiveState> = {}): LiveState => ({
   homeTeam: "Chelsea",
@@ -14,7 +14,7 @@ const villa = { marketType: "h2h", selection: "2", line: null, coefficient: 4.2 
 
 describe("live bet probability", () => {
   it("matches the bookmaker at kick-off", () => {
-    expect(liveBetProbability(chelsea, game(), DEFAULT_LAMBDAS)!).toBeCloseTo((1 / 1.8) * 1.06, 2)
+    expect(liveBetProbability(chelsea, game(), DEFAULT_LAMBDAS)!).toBeCloseTo(1 / 1.8, 2)
   })
 
   it("a Villa goal swings it from the Chelsea backer to the Villa backer", () => {
@@ -69,7 +69,7 @@ describe("two bets on the same match", () => {
 
   it("sends exactly one team through a level knockout tie", () => {
     const q = (selection: string) => ({ marketType: "to_qualify", selection, line: null, coefficient: 1.9 })
-    const j = rawJointProbability(q("1"), q("2"), game({ minute: 90 }), DEFAULT_LAMBDAS)!
+    const j = rawJointProbability(q("1"), q("2"), game({ minute: 90, regulationOver: true }), DEFAULT_LAMBDAS)!
     expect(j).toEqual({ both: 0, onlyA: 0.5, onlyB: 0.5, neither: 0 })
   })
 
@@ -100,14 +100,42 @@ describe("fitLambdas", () => {
   })
 })
 
-describe("estimateMinute", () => {
+describe("stoppage time", () => {
+  const over = { marketType: "totals", selection: "Over", line: 0.5, coefficient: 1.9 }
+  const at = (o: Partial<LiveState>) => liveBetProbability(over, game({ minute: 90, ...o }), DEFAULT_LAMBDAS)!
+  it("a goal can still come until the match is over", () => {
+    expect(at({ stoppage: 1 })).toBeGreaterThan(0.05)
+    expect(at({ stoppage: 1 })).toBeGreaterThan(at({ stoppage: 4 }))
+    expect(at({ stoppage: 12 })).toBeGreaterThan(0)
+    expect(at({ regulationOver: true })).toBe(0)
+    expect(at({ finished: true })).toBe(0)
+  })
+  it("keeps half-time bets open in first-half stoppage time", () => {
+    const draw = { marketType: "h2h_h1", selection: "X", line: null, coefficient: 2.1 }
+    expect(rawLiveProbability(draw, game({ minute: 45, stoppage: 1 }), DEFAULT_LAMBDAS)).toBeLessThan(1)
+    expect(rawLiveProbability(draw, game({ minute: 45 }), DEFAULT_LAMBDAS)).toBe(1)
+  })
+})
+
+describe("estimateClock", () => {
   const start = new Date("2026-12-20T18:45:00Z")
+  const after = (min: number) => estimateClock(start, new Date(start.getTime() + min * 60000))
+  const espn = (status: string, clock: string | null) => estimateClock(start, start, status, clock)
   it("uses the ESPN clock when present", () => {
-    expect(estimateMinute(start, new Date(), "STATUS_SECOND_HALF", "67'")).toBe(67)
-    expect(estimateMinute(start, new Date(), "STATUS_HALFTIME", null)).toBe(45)
+    expect(espn("STATUS_SECOND_HALF", "67'").minute).toBe(67)
+    expect(espn("STATUS_HALFTIME", null)).toMatchObject({ minute: 45, stoppage: null })
+  })
+  it("reads stoppage time in both halves", () => {
+    expect(espn("STATUS_FIRST_HALF", "45'+2'")).toMatchObject({ minute: 45, stoppage: 2, regulationOver: false })
+    expect(espn("STATUS_SECOND_HALF", "90'+4'")).toMatchObject({ minute: 90, stoppage: 4, regulationOver: false })
+  })
+  it("treats extra time as the end of regulation", () => {
+    expect(espn("STATUS_OVERTIME", "105'").regulationOver).toBe(true)
+    expect(espn("STATUS_IN_PROGRESS", "105'").regulationOver).toBe(true)
   })
   it("estimates from kick-off otherwise", () => {
-    expect(estimateMinute(start, new Date(start.getTime() + 30 * 60000))).toBe(30)
-    expect(estimateMinute(start, new Date(start.getTime() + 80 * 60000))).toBe(63)
+    expect(after(30).minute).toBe(30)
+    expect(after(80).minute).toBe(63)
+    expect(after(110)).toMatchObject({ minute: 90, stoppage: 3, regulationOver: false })
   })
 })

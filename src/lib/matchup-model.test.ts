@@ -64,6 +64,13 @@ describe("blendWithMeetings", () => {
     expect(o.win).toBeLessThan(0.7)
     expect(o.win + o.draw + o.loss).toBeCloseTo(1)
   })
+  it("fades with the round and never revives an impossible outcome", () => {
+    const m = { wins: 0, draws: 0, losses: 5 }
+    const model = { win: 0.4, draw: 0.2, loss: 0.4 }
+    expect(blendWithMeetings(model, m, 0.5).loss).toBeLessThan(blendWithMeetings(model, m, 1).loss)
+    expect(blendWithMeetings(model, m, 0).loss).toBeCloseTo(0.4)
+    expect(blendWithMeetings({ win: 1, draw: 0, loss: 0 }, m)).toEqual({ win: 1, draw: 0, loss: 0 })
+  })
 })
 
 describe("toPercentages", () => {

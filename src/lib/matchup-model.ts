@@ -12,14 +12,23 @@
 //   1. league baseline (everyone's hit rate)            – the prior
 //   2. the player's long-run hit rate                   – shrunk to the baseline
 //   3. this season's hit rate                           – shrunk to (2)
-//   4. recent form (last FORM_WINDOW bets)              – shrunk to (3), 25% weight
+//   4. recent form (last FORM_WINDOW bets)              – shrunk to (3), 10% weight
 //   5. their record on bets involving each of the two clubs playing – shrunk to (4)
 // Once a match kicks off and the pick is visible, the bookmaker's implied probability of
 // the chosen selection (1 / coefficient) takes over most of the weight, and a settled pick
-// is simply 1 or 0. Before the round starts, past meetings between the two players nudge
-// the final numbers a little (more meetings → more weight, capped).
+// is simply 1 or 0. Past meetings between the two players nudge the final numbers a little
+// (more meetings → more weight, capped), fading out as the round is played.
 
 export const FORM_WINDOW = 15
+
+// Checked by replaying past rounds with only the information available at the time.
+// Players' hit rates differ little and club records are mostly noise, so everything is
+// pulled firmly toward the more general rate. The numbers are "how many bets the prior is worth".
+const PRIOR_ALL_TIME = 100
+const PRIOR_SEASON = 60
+const PRIOR_FORM = 12
+const PRIOR_CLUB = 40
+const FORM_WEIGHT = 0.1
 
 /** (successes + k·prior) / (n + k): pulls small samples toward the prior. */
 export function shrink(successes: number, n: number, prior: number, k: number): number {
@@ -39,24 +48,28 @@ export interface SkillInputs {
 }
 
 export function skillRate({ leagueRate, allTime, season, recent }: SkillInputs): number {
-  const longRun = shrink(allTime.wins, allTime.settled, leagueRate, 30)
-  const seasonal = shrink(season.wins, season.settled, longRun, 20)
+  const longRun = shrink(allTime.wins, allTime.settled, leagueRate, PRIOR_ALL_TIME)
+  const seasonal = shrink(season.wins, season.settled, longRun, PRIOR_SEASON)
   // Form matters, but a hot streak of 15 shouldn't turn a 60% bettor into a 90% one.
-  const form = shrink(recent.wins, recent.settled, seasonal, 12)
-  return 0.75 * seasonal + 0.25 * form
+  const form = shrink(recent.wins, recent.settled, seasonal, PRIOR_FORM)
+  return (1 - FORM_WEIGHT) * seasonal + FORM_WEIGHT * form
 }
 
 /** Hit rate for a pick on a match between two clubs, given the player's record on each club. */
 export function teamAdjustedRate(skill: number, home: Record2, away: Record2): number {
-  const h = shrink(home.wins, home.settled, skill, 8)
-  const a = shrink(away.wins, away.settled, skill, 8)
+  const h = shrink(home.wins, home.settled, skill, PRIOR_CLUB)
+  const a = shrink(away.wins, away.settled, skill, PRIOR_CLUB)
   return clamp((h + a) / 2, 0.05, 0.95)
 }
 
-/** Probability the chosen selection lands, from decimal odds, with a typical ~6% margin removed. */
+/**
+ * Probability the chosen selection lands, from decimal odds. The bookmaker's ~6% margin is
+ * deliberately left in: our players' picks beat the margin-free price and land about as
+ * often as 1 / coefficient says.
+ */
 export function impliedProbability(coefficient: number): number | null {
   if (!Number.isFinite(coefficient) || coefficient <= 1) return null
-  return clamp((1 / coefficient) * 1.06, 0.02, 0.98)
+  return clamp(1 / coefficient, 0.02, 0.98)
 }
 
 export type PickState =
@@ -117,21 +130,26 @@ export function compareSwings(swings: MatchSwing[]): Outcome {
   return { win: sum(dist.slice(level + 1)), draw: dist[level], loss: sum(dist.slice(0, level)) }
 }
 
-/** Nudge the model toward the empirical record of past meetings (Laplace-smoothed). */
-export function blendWithMeetings(model: Outcome, meetings: { wins: number; draws: number; losses: number }): Outcome {
+/**
+ * Nudge the model toward the empirical record of past meetings (Laplace-smoothed).
+ * `remaining` is the share of the round still to be played (1 = not started, 0 = over).
+ * The nudge multiplies the chances, so an outcome that is already impossible stays at 0.
+ */
+export function blendWithMeetings(
+  model: Outcome,
+  meetings: { wins: number; draws: number; losses: number },
+  remaining = 1
+): Outcome {
   const n = meetings.wins + meetings.draws + meetings.losses
   if (n === 0) return model
-  const w = Math.min(0.3, n / (n + 12))
-  const emp = {
-    win: (meetings.wins + 1) / (n + 3),
-    draw: (meetings.draws + 1) / (n + 3),
-    loss: (meetings.losses + 1) / (n + 3),
-  }
-  return {
-    win: model.win * (1 - w) + emp.win * w,
-    draw: model.draw * (1 - w) + emp.draw * w,
-    loss: model.loss * (1 - w) + emp.loss * w,
-  }
+  const w = Math.min(0.3, n / (n + 12)) * remaining
+  // 1 when the record is even, above 1 for outcomes that happened more often.
+  const nudge = (count: number) => ((3 * (count + 1)) / (n + 3)) ** w
+  const win = model.win * nudge(meetings.wins)
+  const draw = model.draw * nudge(meetings.draws)
+  const loss = model.loss * nudge(meetings.losses)
+  const total = win + draw + loss
+  return { win: win / total, draw: draw / total, loss: loss / total }
 }
 
 /** Rounds to whole percentages that always add up to 100. */
